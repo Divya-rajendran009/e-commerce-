@@ -29,7 +29,7 @@ DELETED_EMAIL_DOMAIN = "deleted.invalid"
 
 
 def is_deleted(user):
-    return user.email.endswith(f"@{DELETED_EMAIL_DOMAIN}")
+    return bool(user.email) and user.email.endswith(f"@{DELETED_EMAIL_DOMAIN}")
 
 
 def delete_customer_account(user):
@@ -48,7 +48,9 @@ def delete_customer_account(user):
         if hasattr(user, "reseller_profile"):
             user.reseller_profile.application_note = ""
             user.reseller_profile.save(update_fields=["application_note", "updated_at"])
-        SecurityEvent.objects.filter(email__iexact=user.email).update(email="")
+        for identifier in (user.email, user.phone):
+            if identifier:
+                SecurityEvent.objects.filter(email__iexact=identifier).update(email="")
 
         user.email = f"deleted-{user.pk}-{secrets.token_hex(4)}@{DELETED_EMAIL_DOMAIN}"
         user.phone = f"deleted-{user.pk}"

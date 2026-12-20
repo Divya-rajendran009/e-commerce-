@@ -5,7 +5,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
-from .serializers import LoginSerializer, LogoutSerializer, RegistrationSerializer, UserSerializer
+from django.conf import settings
+from django.db import transaction
+from .models import PhoneOTP, User
+from .serializers import LoginSerializer, LogoutSerializer, OTPRequestSerializer, OTPVerifySerializer, RegistrationSerializer, UserSerializer, referrer_for_code
 
 class RegisterView(APIView):
     permission_classes = [permissions.AllowAny]
@@ -30,10 +33,10 @@ class LoginView(APIView):
             serializer.is_valid(raise_exception=True)
         except ValidationError:
             from apps.customer_services.models import SecurityEvent
-            email = str(request.data.get("email", ""))[:254]
+            identifier = str(request.data.get("phone") or request.data.get("email") or "")[:254]
             SecurityEvent.objects.create(
                 event_type="failed_login",
-                email=email,
+                email=identifier,
                 ip_address=self._client_ip(request),
             )
             raise
@@ -45,7 +48,7 @@ class LoginView(APIView):
             from apps.customer_services.models import SecurityEvent
             SecurityEvent.objects.create(
                 event_type="staff_login",
-                email=user.email,
+                email=user.email or user.phone,
                 ip_address=self._client_ip(request),
             )
         return Response(payload)
@@ -65,13 +68,118 @@ class LogoutView(APIView):
             return Response({"detail": "A valid refresh token is required."}, status=status.HTTP_400_BAD_REQUEST)
         return Response(status=status.HTTP_205_RESET_CONTENT)
 
+def _otp_error_response(error):
+    response = Response({"detail": error.message}, status=error.status)
+    if error.retry_after:
+        response["Retry-After"] = str(error.retry_after)
+    return response
+
+
+def _code_sent_response(code):
+    from .otp import OTP_RESEND_SECONDS, OTP_TTL_SECONDS, sms_backend_name
+    payload = {"detail": "We sent a 6-digit code to your mobile number.", "expires_in": OTP_TTL_SECONDS, "resend_in": OTP_RESEND_SECONDS}
+    if settings.DEBUG and sms_backend_name() == "console":
+        payload["dev_code"] = code  # local development only: no SMS is really sent
+    return Response(payload)
+
+
+class OTPStatusView(APIView):
+    """Tells the sign-in page whether to offer SMS codes."""
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        from .otp import sms_available
+        return Response({"available": sms_available()})
+
+
+class OTPRequestView(APIView):
+    """Send a sign-in code. The response is the same whether or not an account exists."""
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "otp_request"
+    serializer_class = OTPRequestSerializer
+
+    def post(self, request):
+        from .otp import OTPError, issue_code
+        serializer = OTPRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            _, code = issue_code(serializer.validated_data["phone"])
+        except OTPError as error:
+            return _otp_error_response(error)
+        return _code_sent_response(code)
+
+
+class OTPVerifyView(APIView):
+    """Check a sign-in code. Signs in an existing customer or creates a new account."""
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+    serializer_class = OTPVerifySerializer
+
+    def post(self, request):
+        from .otp import OTPError, phone_variants, verify_code
+        serializer = OTPVerifySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        mobile = serializer.validated_data["phone"]
+        user = User.objects.filter(phone__in=phone_variants(mobile)).order_by("pk").first()
+        referrer = None
+        if user is None:
+            referrer = referrer_for_code(serializer.validated_data.get("referral_code"), mobile)
+        try:
+            verify_code(mobile, serializer.validated_data["code"])
+        except OTPError as error:
+            from apps.customer_services.models import SecurityEvent
+            SecurityEvent.objects.create(event_type="failed_login", email=mobile, ip_address=LoginView._client_ip(request))
+            return _otp_error_response(error)
+        created = False
+        if user is None:
+            with transaction.atomic():
+                user = User.objects.create_user(phone=mobile, password=None)
+                if referrer:
+                    from apps.referrals.models import Referral
+                    Referral.objects.create(referrer=referrer, referred=user)
+            created = True
+        elif not user.is_active:
+            return Response({"detail": "This account is inactive."}, status=status.HTTP_400_BAD_REQUEST)
+        elif user.role != User.Role.CUSTOMER or user.is_staff:
+            return Response({"detail": "Staff accounts sign in with their password."}, status=status.HTTP_403_FORBIDDEN)
+        refresh = RefreshToken.for_user(user)
+        return Response({"user": UserSerializer(user).data, "access": str(refresh.access_token), "refresh": str(refresh), "is_new_user": created},
+                        status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
+class DeleteAccountOTPView(APIView):
+    """Send a confirmation code to the signed-in customer's own number (for accounts without a password)."""
+    permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "otp_request"
+
+    def post(self, request):
+        from .otp import OTPError, issue_code, normalize_indian_mobile
+        mobile = normalize_indian_mobile(request.user.phone)
+        if not mobile:
+            return Response({"detail": "Your account has no Indian mobile number to send a code to."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            _, code = issue_code(mobile, PhoneOTP.Purpose.DELETE_ACCOUNT)
+        except OTPError as error:
+            return _otp_error_response(error)
+        return _code_sent_response(code)
+
+
 class DeleteAccountView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "login"
 
     def post(self, request):
-        if not request.user.check_password(str(request.data.get("password", ""))):
+        if request.data.get("code"):
+            from .otp import OTPError, normalize_indian_mobile, verify_code
+            try:
+                verify_code(normalize_indian_mobile(request.user.phone) or "", request.data["code"], PhoneOTP.Purpose.DELETE_ACCOUNT)
+            except OTPError as error:
+                raise ValidationError({"code": error.message})
+        elif not request.user.check_password(str(request.data.get("password", ""))):
             raise ValidationError({"password": "Password is incorrect."})
         from .deletion import delete_customer_account
         delete_customer_account(request.user)

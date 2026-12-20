@@ -13,7 +13,7 @@ import { lineTotal } from '../utils/cart'
 const defaultSettings = {
   store_name: 'Pandiyan Stores',
   store_location: 'Theni, Tamil Nadu, India',
-  contact_phone: '8072661435',
+  contact_phone: '8610501831',
   business_hours: 'Every day, 9:00 AM to 9:00 PM',
   delivery_timeline: '30 minutes',
   delivery_pin_codes: ['625531', '625534'],

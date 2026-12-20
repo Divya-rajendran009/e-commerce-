@@ -39,7 +39,7 @@ export default function AdminReferralNetwork() {
     <div className="referral-level-summary">{network.level_counts.map(({ level, count }) => <article key={level}><span>Level {level}</span><strong>{count}</strong></article>)}</div>
     <h2>Direct referrals</h2>
     {network.direct_referrals.length ? <div className="referral-directory">{network.direct_referrals.map((member) => <article className="referral-directory-row" key={member.id}>
-      <span className="referral-directory-avatar">{(member.full_name || member.email).slice(0, 1).toUpperCase()}</span>
+      <span className="referral-directory-avatar">{(member.full_name || member.email || member.phone || 'C').slice(0, 1).toUpperCase()}</span>
       <span className="referral-directory-customer"><strong>{member.full_name || 'Customer'}</strong><small>{member.email} · {member.referral_code}</small></span>
       <span className={`status status-${member.status}`}>{member.status}</span>
       <Link className="button secondary small" to={`/admin/referrals/network/${member.id}`}>Inspect</Link>

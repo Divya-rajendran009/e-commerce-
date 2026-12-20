@@ -300,7 +300,7 @@ export default function AdminReferrals() {
         <button className="button primary">Search network</button>
       </form>
       {customers?.results?.length ? <div className="referral-directory">{customers.results.map((customer) => <article className="referral-directory-row" key={customer.id}>
-        <span className="referral-directory-avatar">{(customer.full_name || customer.email).slice(0, 1).toUpperCase()}</span>
+        <span className="referral-directory-avatar">{(customer.full_name || customer.email || customer.phone || 'C').slice(0, 1).toUpperCase()}</span>
         <span className="referral-directory-customer"><strong>{customer.full_name || 'Customer'}</strong><small>{customer.email} · {customer.phone} · {customer.referral_code}</small></span>
         <span className="referral-directory-meta"><strong>{customer.level ? `Level ${customer.level}` : 'Direct account'}</strong><small>Referrer: {customer.direct_referrer?.email || '—'}</small></span>
         <Link className="button secondary small" to={`/admin/referrals/network/${customer.id}`}>Inspect</Link>

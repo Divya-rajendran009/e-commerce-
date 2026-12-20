@@ -14,6 +14,7 @@ import '../quick-commerce.css'
 import '../reference-storefront.css'
 import '../responsive.css'
 import '../commerce.css'
+import '../features.css'
 import api, { errorMessage } from '../services/api'
 
 const PolicyPage = lazy(() => import('../pages/PolicyPage'))
@@ -45,11 +46,17 @@ export default function StoreLayout() {
   const [storeSettingsError, setStoreSettingsError] = useState('')
   const [openPolicy, setOpenPolicy] = useState(null)
   const policyTrigger = useRef(null)
-  const [store, setStore] = useState({ store_name: 'Pandiyan Stores', store_location: 'Theni, Tamil Nadu, India', contact_phone: '8072661435', business_hours: 'Every day, 9:00 AM to 9:00 PM', free_delivery_threshold: 1000 })
+  const [store, setStore] = useState({ store_name: 'Pandiyan Stores', store_location: 'Theni, Tamil Nadu, India', contact_phone: '8610501831', business_hours: 'Every day, 9:00 AM to 9:00 PM', free_delivery_threshold: 1000 })
   const navigate = useNavigate()
   const location = useLocation()
   const { count, subtotal } = cart
   useEffect(() => { setMenuOpen(false); setCartOpen(false) }, [location.key])
+  // New customers finish the welcome steps first (policy and account-deletion pages stay reachable).
+  const onboardingExempt = /^\/(terms-and-conditions|privacy-policy|delivery-policy|return-refund-policy|ugc-policy|delete-account)$/.test(location.pathname)
+  useEffect(() => {
+    // Sign-in pages navigate to /welcome themselves, keeping the page the shopper came from.
+    if (user?.onboarding_completed === false && !onboardingExempt && !['/login', '/register'].includes(location.pathname)) navigate('/welcome', { replace: true, state: { from: location.pathname + location.search } })
+  }, [user?.onboarding_completed, onboardingExempt, location.pathname, location.search, navigate])
   useEffect(() => { window.scrollTo(0, 0) }, [location.pathname, location.search])
   useEffect(() => {
     const showPolicy = (event) => {

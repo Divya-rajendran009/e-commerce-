@@ -1,4 +1,7 @@
 from rest_framework import filters, permissions, viewsets
+from rest_framework.parsers import MultiPartParser
+from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.views import APIView
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.pagination import PageNumberPagination
 from django.db.models import Q
@@ -325,3 +328,24 @@ def dashboard(request):
     response["shopping_activity"] = {row["kind"]:row["count"] for row in activity.values("kind").annotate(count=Count("pk"))}
     response["sales_total"] = response.get("gross_sales", 0)
     return Response(response)
+
+
+class ListScanView(APIView):
+    """POST a photo of a handwritten shopping list (multipart field ``image``); returns matched products."""
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [MultiPartParser]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "list_scan"
+
+    def post(self, request):
+        from .availability import sale_date_filter
+        from .list_scan import ListScanError, scan_list
+        upload = request.FILES.get("image")
+        if upload is None:
+            return Response({"detail": "Choose a photo of your shopping list."}, status=400)
+        queryset = ProductViewSet.queryset.filter(sale_date_filter())
+        context = {"request": request}
+        try:
+            return Response(scan_list(upload, queryset, lambda product: ProductSerializer(product, context=context).data))
+        except ListScanError as error:
+            return Response({"detail": error.message}, status=error.status)

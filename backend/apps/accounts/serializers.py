@@ -5,22 +5,57 @@ from rest_framework import serializers
 from rest_framework_simplejwt.tokens import RefreshToken
 from apps.referrals.models import Referral, ReferralProgram
 from apps.customer_services.models import ResellerAttribution, ResellerProfile
+from .backends import normalize_phone
 from .models import User
 
 class UserSerializer(serializers.ModelSerializer):
     full_name = serializers.SerializerMethodField()
+    onboarding_completed = serializers.BooleanField(required=False)
+    has_password = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ["id", "email", "first_name", "last_name", "full_name", "phone", "role", "referral_code", "admin_modules"]
+        fields = ["id", "email", "first_name", "last_name", "full_name", "phone", "role", "referral_code", "admin_modules", "onboarding_completed", "has_password"]
         read_only_fields = ["id", "role", "referral_code", "admin_modules"]
 
     def get_full_name(self, obj) -> str:
         return obj.get_full_name()
 
+    def get_has_password(self, obj) -> bool:
+        return obj.has_usable_password()
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        # Staff never see customer onboarding.
+        data["onboarding_completed"] = bool(instance.onboarding_completed_at) or instance.role != User.Role.CUSTOMER
+        return data
+
+    def validate_phone(self, value):
+        if self.instance and normalize_phone(value) != self.instance.phone:
+            raise serializers.ValidationError("Your mobile number cannot be changed here.")
+        return self.instance.phone if self.instance else normalize_phone(value)
+
+    def update(self, instance, validated_data):
+        completed = validated_data.pop("onboarding_completed", None)
+        if completed and not instance.onboarding_completed_at:
+            from django.utils import timezone
+            instance.onboarding_completed_at = timezone.now()
+        return super().update(instance, validated_data)
+
+    def validate_email(self, value):
+        value = (value or "").strip().lower()
+        if not value:
+            return None
+        clash = User.objects.filter(email__iexact=value)
+        if self.instance:
+            clash = clash.exclude(pk=self.instance.pk)
+        if clash.exists():
+            raise serializers.ValidationError("An account with this email already exists.")
+        return value
+
 class RegistrationSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=150)
-    email = serializers.EmailField()
+    email = serializers.EmailField(required=False, allow_blank=True, allow_null=True)
     phone = serializers.CharField(max_length=20)
     password = serializers.CharField(write_only=True, min_length=8)
     confirm_password = serializers.CharField(write_only=True)
@@ -28,13 +63,15 @@ class RegistrationSerializer(serializers.Serializer):
     reseller_code = serializers.CharField(required=False, allow_blank=True, max_length=14)
 
     def validate_email(self, value):
-        normalized = User.objects.normalize_email(value).lower()
+        if not value or not value.strip():
+            return None  # email is optional
+        normalized = User.objects.normalize_email(value).strip().lower()
         if User.objects.filter(email__iexact=normalized).exists():
             raise serializers.ValidationError("An account with this email already exists.")
         return normalized
 
     def validate_phone(self, value):
-        normalized = "".join(ch for ch in value if ch.isdigit() or ch == "+")
+        normalized = normalize_phone(value)
         if len(normalized) < 7 or len(normalized) > 16 or normalized.count("+") > 1 or ("+" in normalized and not normalized.startswith("+")):
             raise serializers.ValidationError("Enter a valid phone number.")
         if User.objects.filter(phone=normalized).exists():
@@ -52,7 +89,7 @@ class RegistrationSerializer(serializers.Serializer):
             referrer = User.objects.filter(referral_code=code, is_active=True).first()
             if not referrer:
                 raise serializers.ValidationError({"referral_code": "This referral code is not valid."})
-            if referrer.email.lower() == attrs["email"].lower():
+            if referrer.phone == attrs["phone"] or (attrs.get("email") and referrer.email and referrer.email.lower() == attrs["email"].lower()):
                 raise serializers.ValidationError({"referral_code": "You cannot refer yourself."})
             attrs["referrer"] = referrer
         reseller_code = attrs.get("reseller_code", "").strip().upper()
@@ -62,7 +99,7 @@ class RegistrationSerializer(serializers.Serializer):
             ).select_related("customer").first()
             if not reseller:
                 raise serializers.ValidationError({"reseller_code": "This reseller link is not active."})
-            if reseller.customer.email.lower() == attrs["email"].lower():
+            if reseller.customer.phone == attrs["phone"] or (attrs.get("email") and reseller.customer.email and reseller.customer.email.lower() == attrs["email"].lower()):
                 raise serializers.ValidationError({"reseller_code": "You cannot use your own reseller link."})
             attrs["reseller"] = reseller
         return attrs
@@ -71,7 +108,7 @@ class RegistrationSerializer(serializers.Serializer):
     def create(self, validated_data):
         full_name = validated_data["full_name"].strip().split(maxsplit=1)
         user = User.objects.create_user(
-            email=validated_data["email"],
+            email=validated_data.get("email"),
             password=validated_data["password"],
             first_name=full_name[0],
             last_name=full_name[1] if len(full_name) > 1 else "",
@@ -86,13 +123,17 @@ class RegistrationSerializer(serializers.Serializer):
         return user
 
 class LoginSerializer(serializers.Serializer):
-    email = serializers.EmailField()
+    phone = serializers.CharField(required=False, allow_blank=True, max_length=20)
+    email = serializers.EmailField(required=False, allow_blank=True)  # still accepted for accounts that have one
     password = serializers.CharField(write_only=True)
 
     def validate(self, attrs):
-        user = authenticate(request=self.context.get("request"), username=attrs["email"].lower(), password=attrs["password"])
+        identifier = (attrs.get("phone") or "").strip() or (attrs.get("email") or "").strip()
+        if not identifier:
+            raise serializers.ValidationError({"phone": "Enter your mobile number."})
+        user = authenticate(request=self.context.get("request"), username=identifier, password=attrs["password"])
         if not user:
-            raise serializers.ValidationError("Invalid email or password.")
+            raise serializers.ValidationError("Invalid mobile number or password.")
         if not user.is_active:
             raise serializers.ValidationError("This account is inactive.")
         attrs["user"] = user
@@ -103,12 +144,43 @@ class LoginSerializer(serializers.Serializer):
         refresh = RefreshToken.for_user(user)
         return {"user": UserSerializer(user).data, "access": str(refresh.access_token), "refresh": str(refresh)}
 
+def referrer_for_code(code, phone):
+    """Validate a referral code for a new account; raises ValidationError keyed on referral_code."""
+    code = (code or "").strip().upper()
+    if not code:
+        return None
+    if not ReferralProgram.current().active:
+        raise serializers.ValidationError({"referral_code": "The referral program is not currently active."})
+    referrer = User.objects.filter(referral_code=code, is_active=True).first()
+    if not referrer:
+        raise serializers.ValidationError({"referral_code": "This referral code is not valid."})
+    if referrer.phone == phone:
+        raise serializers.ValidationError({"referral_code": "You cannot refer yourself."})
+    return referrer
+
+
+class OTPRequestSerializer(serializers.Serializer):
+    phone = serializers.CharField(max_length=20)
+
+    def validate_phone(self, value):
+        from .otp import normalize_indian_mobile
+        mobile = normalize_indian_mobile(value)
+        if not mobile:
+            raise serializers.ValidationError("Enter a valid 10-digit Indian mobile number.")
+        return mobile
+
+
+class OTPVerifySerializer(OTPRequestSerializer):
+    code = serializers.CharField(max_length=10)
+    referral_code = serializers.CharField(required=False, allow_blank=True, max_length=8)
+
+
 class LogoutSerializer(serializers.Serializer):
     refresh = serializers.CharField()
 
 class AdminCustomerSerializer(serializers.Serializer):
     id = serializers.IntegerField()
-    email = serializers.EmailField()
+    email = serializers.EmailField(allow_null=True)
     full_name = serializers.CharField(allow_blank=True)
     phone = serializers.CharField()
     is_active = serializers.BooleanField()
@@ -148,6 +220,10 @@ class AdminStaffSerializer(serializers.ModelSerializer):
             obj.role in {User.Role.ADMIN, User.Role.SUPER_ADMIN}
             or obj.has_perm("referrals.change_referralprogram")
         )
+
+    def validate_email(self, value):
+        value = (value or "").strip().lower()
+        return value or None
 
     def validate_role(self, value):
         if value == User.Role.CUSTOMER:

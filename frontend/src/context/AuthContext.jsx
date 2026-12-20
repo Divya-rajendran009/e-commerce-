@@ -31,6 +31,11 @@ export function AuthProvider({ children }) {
     setUser(payload.user)
   }
 
+  const updateUser = (next) => {
+    localStorage.setItem('sm_user', JSON.stringify(next))
+    setUser(next)
+  }
+
   const logout = async () => {
     const refresh = localStorage.getItem('sm_refresh')
     try { if (refresh) await api.post('/auth/logout/', { refresh }) }
@@ -42,7 +47,7 @@ export function AuthProvider({ children }) {
     }
   }
 
-  return <AuthContext.Provider value={{ user, ready, acceptSession, logout }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ user, ready, acceptSession, updateUser, logout }}>{children}</AuthContext.Provider>
 }
 
 export const useAuth = () => useContext(AuthContext)

@@ -82,6 +82,7 @@ runs both services locally.
 ## Implemented API
 
 - `POST /api/v1/auth/register/`, `/auth/login/`, `/auth/refresh/`, `/auth/logout/`, `/auth/me/`
+  - Customers sign in with their **mobile number** (`{"phone", "password"}`); email is optional at registration and can still be used to sign in if the account has one.
 - `GET /api/v1/categories/`, `/products/`, `/products/{id}/`
 - `POST /api/v1/orders/`, `GET /api/v1/orders/`, `/orders/{id}/`
 - `GET /api/v1/referrals/me/`, `/referrals/me/rewards/`, `/referrals/me/wallet/`; `POST /api/v1/referrals/validate/`
@@ -167,4 +168,13 @@ The customer storefront uses locally hosted Lato with the included Open Font Lic
 
 ## Shopping and fulfilment update
 
-See [QUICK_COMMERCE.md](QUICK_COMMERCE.md) for the new mobile shopping, catalogue, delivery rules, checkout quotes, saved baskets/lists, support, picking, delivery-partner workspace, app installation and aggregate activity reporting. Apply migrations before serving the updated code. UPI/card integration and phone OTP remain deferred.
+See [QUICK_COMMERCE.md](QUICK_COMMERCE.md) for the new mobile shopping, catalogue, delivery rules, checkout quotes, saved baskets/lists, support, picking, delivery-partner workspace, app installation and aggregate activity reporting. Apply migrations before serving the updated code. UPI/card integration remains deferred. See "Sign-in, onboarding and smart search" below.
+
+
+## Sign-in, onboarding and smart search
+
+- **Mobile OTP sign-in** (`POST /api/v1/auth/otp/request/`, `/auth/otp/verify/`): customers enter a 10-digit Indian mobile number and a 6-digit SMS code. An unknown number creates a new customer account (no password). Codes expire after 5 minutes, allow 5 guesses, are stored only as a keyed hash, and each number can request one every 30 seconds and 5 per hour. Staff must use password sign-in, which is still available ("Use password instead"). Passwordless customers confirm account deletion with an SMS code (`/auth/delete-account/code/`).
+- **SMS provider**: pick it with `SMS_BACKEND` (see `backend/.env.example`). `console` logs the code and shows it on the sign-in screen in development only; with `DJANGO_DEBUG=False` it refuses (503). `fast2sms` sends through the Fast2SMS DLT route (`FAST2SMS_API_KEY`, `FAST2SMS_SENDER_ID`, `FAST2SMS_DLT_MESSAGE_ID`, `FAST2SMS_DLT_VARIABLES`); `msg91` sends through MSG91 SendOTP (`MSG91_AUTH_KEY`, `MSG91_OTP_TEMPLATE_ID`). Either way the app makes and checks the code; the provider only delivers it. Indian operators need a TRAI DLT-registered sender ID and approved OTP template first. If a provider refuses or cannot be reached the customer sees "We couldn't send the code" (502) and the attempt does not count toward the resend limits. For Android Chrome auto-fill, end the DLT template with the line `@pandiyan-stores.vercel.app #{otp}` (for Fast2SMS that template has the code twice, so set `FAST2SMS_DLT_VARIABLES={otp}|{otp}`).
+- **First-login onboarding** (`/welcome`): new customers give their name, optional email and delivery PIN, then see a short feature tour. Completion is stored on the user (`onboarding_completed_at`); the migration marks all existing users as done.
+- **Voice search**: the mic in the search bar uses the browser's speech recognition (Chrome, Edge, Safari and the Android app; hidden where unsupported), in English or Tamil.
+- **Shopping-list photo**: the camera button in the search bar uploads a photo of a handwritten list to `POST /api/v1/list-scan/` (signed-in customers, 20 scans per hour). The server sends the photo and the current product list to Claude (`claude-opus-5-5`), checks every returned product against live stock, adds confident matches to the cart, and offers the rest as suggestions. Requires `ANTHROPIC_API_KEY` on the backend; photos are sent to Anthropic for processing, so mention this in the privacy policy.

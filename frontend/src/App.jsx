@@ -32,6 +32,7 @@ import { canAccessAdminModule, hasAdminAccess } from './utils/adminAccess'
 const PolicyPage = lazy(() => import('./pages/PolicyPage'))
 const DeleteAccount = lazy(() => import('./pages/DeleteAccount'))
 const ShoppingLists = lazy(() => import('./pages/ShoppingLists'))
+const Onboarding = lazy(() => import('./pages/Onboarding'))
 
 function Guard({ admin = false, adminModule, adminRoles, children }) {
   const { user, ready } = useAuth()
@@ -45,7 +46,9 @@ function Guard({ admin = false, adminModule, adminRoles, children }) {
 }
 
 export default function App() {
-  return <Suspense fallback={<div className="state-card">Loading page…</div>}><Routes><Route element={<StoreLayout />}>
+  return <Suspense fallback={<div className="state-card">Loading page…</div>}><Routes>
+  <Route path="welcome" element={<Onboarding />} />
+  <Route element={<StoreLayout />}>
     <Route index element={<Home />} />
     <Route path="categories" element={<Categories />} />
     <Route path="wallet" element={<Wallet />} />

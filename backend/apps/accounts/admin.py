@@ -4,13 +4,13 @@ from .models import User
 
 @admin.register(User)
 class StoreUserAdmin(UserAdmin):
-    ordering = ["email"]
-    list_display = ["email", "first_name", "last_name", "phone", "role", "is_active", "is_staff"]
+    ordering = ["phone"]
+    list_display = ["phone", "email", "first_name", "last_name", "role", "is_active", "is_staff"]
     fieldsets = (
-        (None, {"fields": ("email", "password")}),
-        ("Personal info", {"fields": ("first_name", "last_name", "phone", "referral_code")}),
+        (None, {"fields": ("phone", "password")}),
+        ("Personal info", {"fields": ("first_name", "last_name", "email", "referral_code")}),
         ("Permissions", {"fields": ("role", "is_active", "is_staff", "is_superuser", "groups", "user_permissions")}),
         ("Important dates", {"fields": ("last_login", "date_joined")}),
     )
-    add_fieldsets = ((None, {"classes": ("wide",), "fields": ("email", "phone", "first_name", "last_name", "password1", "password2", "is_staff", "is_superuser")}),)
-    search_fields = ["email", "phone", "first_name", "last_name"]
+    add_fieldsets = ((None, {"classes": ("wide",), "fields": ("phone", "email", "first_name", "last_name", "password1", "password2", "is_staff", "is_superuser")}),)
+    search_fields = ["phone", "email", "first_name", "last_name"]

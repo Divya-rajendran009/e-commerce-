@@ -254,7 +254,7 @@ class SystemSettings(models.Model):
     packing_minutes_per_order = models.PositiveSmallIntegerField(default=2)
     store_name = models.CharField(max_length=120, default="Pandiyan Stores")
     store_location = models.CharField(max_length=160, default="Theni, Tamil Nadu, India")
-    contact_phone = models.CharField(max_length=20, default="8072661435")
+    contact_phone = models.CharField(max_length=20, default="8610501831")
     business_hours = models.CharField(max_length=120, default="Every day, 9:00 AM to 9:00 PM")
     delivery_timeline = models.CharField(max_length=60, default="30 minutes")
     delivery_pin_codes = models.JSONField(default=default_delivery_pin_codes, blank=True)

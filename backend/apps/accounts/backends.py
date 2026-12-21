@@ -16,12 +16,19 @@ class PhoneOrEmailBackend(ModelBackend):
             return None
         User = get_user_model()
         if "@" in identifier:
-            user = User.objects.filter(email__iexact=identifier).first()
+            users = list(User.objects.filter(email__iexact=identifier)[:1])
         else:
-            user = User.objects.filter(phone=normalize_phone(identifier)).first()
-        if user is None:
+            users = self._users_for_phone(User, identifier)
+        if not users:
             User().set_password(password)  # constant-ish timing for unknown accounts
-            return None
-        if user.check_password(password) and self.user_can_authenticate(user):
-            return user
-        return None
+        return next((user for user in users if user.check_password(password) and self.user_can_authenticate(user)), None)
+
+    @staticmethod
+    def _users_for_phone(User, identifier):
+        """The number exactly as typed, else the same Indian number stored with or without +91 / 0."""
+        from .otp import normalize_indian_mobile, phone_variants
+        exact = list(User.objects.filter(phone=normalize_phone(identifier)))
+        mobile = normalize_indian_mobile(identifier)
+        if exact or not mobile:
+            return exact
+        return list(User.objects.filter(phone__in=phone_variants(mobile)).order_by("pk"))

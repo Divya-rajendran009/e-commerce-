@@ -1,9 +1,11 @@
-import { ArrowRight, Camera, Check, Gift, MapPin, Mic, Truck } from 'lucide-react'
+import { ArrowRight, Camera, Check, Gift, LocateFixed, MapPin, Mic, Truck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import StoreLogo from '../components/StoreLogo'
 import { readPin } from '../components/StorefrontTools'
 import { useAuth } from '../context/AuthContext'
+import { findMyAddress } from '../services/address'
+import { joinAddress } from '../utils/location'
 import api, { errorMessage } from '../services/api'
 import '../onboarding.css'
 
@@ -21,6 +23,9 @@ export default function Onboarding() {
   const [pin, setPin] = useState(readPin)
   const [pinCodes, setPinCodes] = useState(null)
   const [pinMessage, setPinMessage] = useState('')
+  const [locationState, setLocationState] = useState('')
+  const [locationError, setLocationError] = useState('')
+  const [foundArea, setFoundArea] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -43,6 +48,17 @@ export default function Onboarding() {
   const submitName = async (event) => {
     event.preventDefault(); setError(''); setBusy(true)
     try { await saveProfile(); setStep(1) } catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
+  }
+
+  // Fills in the PIN now. The full address is found fresh at checkout, so it is never out of date.
+  const enableLocation = async () => {
+    setLocationState('busy'); setLocationError(''); setPinMessage('')
+    try {
+      const { address } = await findMyAddress()
+      setFoundArea(address ? joinAddress([address.area, address.city, address.pin_code]) : '')
+      if (address?.pin_code) setPin(address.pin_code)
+      setLocationState('on')
+    } catch (e) { setLocationState(''); setLocationError(e.message) }
   }
 
   const submitPin = (event) => {
@@ -82,8 +98,12 @@ export default function Onboarding() {
       {current === 'delivery' && <form onSubmit={submitPin} className="form-stack">
         <span className="onboarding-icon"><MapPin size={26} /></span>
         <h1>Where should we deliver?</h1>
-        <p className="onboarding-lead">We’ll show delivery times and offers for your area.</p>
-        <label className="field"><span>Your PIN code</span><input required autoFocus inputMode="numeric" pattern="[1-9][0-9]{5}" maxLength={6} placeholder="6-digit PIN" value={pin} onChange={(event) => { setPin(event.target.value.replace(/\D/g, '')); setPinMessage('') }} /></label>
+        <p className="onboarding-lead">Turn on location and we’ll fill in your area for you.</p>
+        {locationState === 'on'
+          ? <div className="location-pin" role="status"><MapPin size={20} /><div><strong>{foundArea || 'Location is on'}</strong><small>{foundArea ? 'At checkout we’ll fill in your address. You only add your house number.' : 'Type your PIN code below to check delivery.'}</small></div></div>
+          : <button type="button" className="button secondary full" disabled={locationState === 'busy'} onClick={enableLocation}><LocateFixed size={17} /> {locationState === 'busy' ? 'Turning on location…' : 'Turn on location'}</button>}
+        {locationError && <p className="notice error" role="alert">{locationError}</p>}
+        <label className="field"><span>{locationState === 'on' ? 'Your PIN code' : 'Or type your PIN code'}</span><input required inputMode="numeric" pattern="[1-9][0-9]{5}" maxLength={6} placeholder="6-digit PIN" value={pin} onChange={(event) => { setPin(event.target.value.replace(/\D/g, '')); setPinMessage('') }} /></label>
         {pinCodes?.length > 0 && <p className="otp-hint">We currently deliver to {pinCodes.join(', ')}.</p>}
         {pinMessage && <div className="notice" role="status">{pinMessage}</div>}
         <button className="button primary full">Check delivery <ArrowRight size={16} /></button>

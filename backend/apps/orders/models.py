@@ -35,6 +35,9 @@ class Order(models.Model):
     phone = models.CharField(max_length=20)
     address = models.TextField()
     instructions = models.TextField(blank=True)
+    # Optional map pin the customer shared at checkout, to help the delivery person find the door.
+    delivery_latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    delivery_longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     subtotal = models.DecimalField(max_digits=10, decimal_places=2)
     delivery_fee = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     total = models.DecimalField(max_digits=10, decimal_places=2)

@@ -1,5 +1,5 @@
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import Client, TestCase
 from rest_framework.test import APIClient
 
 from apps.customer_services.models import Address, SecurityEvent, SupportTicket
@@ -52,6 +52,7 @@ class AccountDeletionTests(TestCase):
 
     def test_deletion_erases_profile_and_personal_content_and_revokes_sessions(self):
         delivered = self.order(Order.Status.DELIVERED)
+        Order.objects.filter(pk=delivered.pk).update(delivery_latitude="10.010497", delivery_longitude="77.476822")
         Address.objects.create(customer=self.user, recipient_name="Asha", mobile_number="9000000099", address_line1="12 Main Road", locality="Town", city="Theni", state="Tamil Nadu", pin_code="625531")
         SupportTicket.objects.create(customer=self.user, subject="Help", message="Where is my order?")
         SecurityEvent.objects.create(event_type="failed_login", email="Delete-Me@example.com", ip_address="10.0.0.1")
@@ -69,7 +70,7 @@ class AccountDeletionTests(TestCase):
         self.assertFalse(SupportTicket.objects.filter(customer=self.user).exists())
         self.assertFalse(SecurityEvent.objects.filter(email__iexact="delete-me@example.com").exists())
         # Order and invoice records are kept for tax and accounting.
-        self.assertTrue(Order.objects.filter(pk=delivered.pk).exists())
+        self.assertTrue(Order.objects.filter(pk=delivered.pk, delivery_latitude=None, delivery_longitude=None).exists())
 
         refresh = APIClient().post("/api/v1/auth/refresh/", {"refresh": self.refresh}, format="json", secure=True)
         self.assertEqual(refresh.status_code, 401)
@@ -77,6 +78,19 @@ class AccountDeletionTests(TestCase):
         self.assertEqual(login.status_code, 400)
         me = self.client.get("/api/v1/auth/me/", secure=True)
         self.assertEqual(me.status_code, 401)
+
+    def test_store_can_erase_one_customer_at_a_time_from_the_admin_site(self):
+        owner = User.objects.create_superuser(phone="9000000100", password="Secret-pass-1", first_name="Owner")
+        other = User.objects.create_user(phone="9000000101", password=None)
+        browser = Client()
+        browser.force_login(owner)
+        erase = lambda *users: browser.post("/django-admin/accounts/user/", {"action": "erase_customer_account", "_selected_action": [user.pk for user in users]}, secure=True)
+        erase(self.user, other)
+        erase(owner)
+        self.assertEqual(User.objects.filter(is_active=True).count(), 3)
+        erase(other)
+        other.refresh_from_db()
+        self.assertTrue(is_deleted(other))
 
     def test_email_can_register_again_after_deletion(self):
         self.client.post(self.url, {"password": "Secret-pass-1"}, format="json", secure=True)

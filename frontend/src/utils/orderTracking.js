@@ -29,7 +29,7 @@ export const orderDate = (value) =>
       })
     : 'Not scheduled'
 export const orderMoney = (value) =>
-  `₹${Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  `${Number(value) < 0 ? '−' : ''}₹${Math.abs(Number(value || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 export const historyLabel = (event) =>
   event.kind === 'reopened'
     ? 'Cancellation reversed · Order placed'

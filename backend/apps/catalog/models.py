@@ -62,3 +62,13 @@ class Product(models.Model):
         if self.wholesale_price is not None and self.wholesale_min_quantity and quantity >= self.wholesale_min_quantity:
             return self.wholesale_price
         return self.price
+
+    def list_price_for(self, quantity):
+        """The higher price to compare against, as (amount, is_mrp). Never a sample MRP: that would claim a false saving."""
+        unit_price = self.unit_price_for(quantity)
+        if self.mrp is not None and not self.mrp_is_sample and self.mrp >= unit_price:
+            return self.mrp, True
+        for amount in (self.regular_price, self.price):
+            if amount is not None and amount > unit_price:
+                return amount, False
+        return None, False

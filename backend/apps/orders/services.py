@@ -70,6 +70,7 @@ def place_order(*, customer, payload, quote_only=False):
         raise ValidationError({"items": "One or more products are unavailable."})
     order_lines = []
     subtotal = Decimal("0.00")
+    list_total = Decimal("0.00")
     for line in lines:
         quantity = line.get("quantity")
         product = products[line["product_id"]]
@@ -87,6 +88,8 @@ def place_order(*, customer, payload, quote_only=False):
         unit_price = product.unit_price_for(quantity)
         amount = unit_price * quantity
         subtotal += amount
+        list_price, _is_mrp = product.list_price_for(quantity)
+        list_total += amount if list_price is None else list_price * quantity
         order_lines.append((product, quantity, amount, unit_price))
     from apps.customer_services.models import (
         Coupon,
@@ -201,6 +204,7 @@ def place_order(*, customer, payload, quote_only=False):
         wallet_amount = min(total, max(Decimal("0.00"), balance(customer)))
     if quote_only:
         return {
+            "list_total": list_total, "total_savings": list_total - subtotal + discount,
             "subtotal": subtotal, "discount_amount": discount, "merchandise_total": merchandise_total,
             "delivery_fee": delivery_fee, "total": total, "wallet_amount": wallet_amount,
             "amount_due": total - wallet_amount, "minimum_order_value": settings.minimum_order_value,
@@ -236,6 +240,7 @@ def place_order(*, customer, payload, quote_only=False):
     for product, quantity, amount, unit_price in order_lines:
         product.stock -= quantity
         product.save(update_fields=["stock"])
+        list_price, list_price_is_mrp = product.list_price_for(quantity)
         OrderItem.objects.create(
             order=order,
             product=product,
@@ -243,6 +248,8 @@ def place_order(*, customer, payload, quote_only=False):
             product_name=product.name,
             sku=product.sku,
             unit_price=unit_price,
+            list_price=list_price,
+            list_price_is_mrp=list_price_is_mrp,
             quantity=quantity,
             line_total=amount,
         )

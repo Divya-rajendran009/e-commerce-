@@ -13,7 +13,7 @@ import {
   historyLabel,
   customerCancelable
 } from '../utils/orderTracking'
-import { ErrorState, Loading } from './Shared'
+import { ErrorState, LinePrices, Loading, YouSave } from './Shared'
 import InvoiceActions from './InvoiceActions'
 import ReorderButton from './ReorderButton'
 import OrderAlerts from './OrderAlerts'
@@ -289,9 +289,7 @@ export default function OrderWorkspace({ admin = false }) {
                     )}
                     <div>
                       <strong>{item.product_name}</strong>
-                      <small>
-                        {item.quantity} × {orderMoney(item.unit_price)}
-                      </small>
+                      <LinePrices listPrice={item.list_price} isMrp={item.list_price_is_mrp} unitPrice={item.unit_price} quantity={item.quantity} />
                     </div>
                   </div>
                   <b>{orderMoney(item.line_total)}</b>
@@ -357,8 +355,9 @@ export default function OrderWorkspace({ admin = false }) {
             <section className="order-panel">
               <h2>Bill summary</h2>
               {[
-                ['Items', order.subtotal],
-                ['Discount', -Number(order.discount_amount)],
+                ['Actual price', order.list_total],
+                ...(Number(order.list_total) > Number(order.subtotal) ? [['Discount on products', Number(order.subtotal) - Number(order.list_total)]] : []),
+                ...(Number(order.discount_amount) > 0 ? [['Coupon discount', -Number(order.discount_amount)]] : []),
                 ['Delivery', order.delivery_fee]
               ].map(([label, value]) => (
                 <div className="order-bill-line" key={label}>
@@ -367,9 +366,10 @@ export default function OrderWorkspace({ admin = false }) {
                 </div>
               ))}
               <div className="order-bill-line order-bill-total">
-                <span>Total</span>
+                <span>Final price</span>
                 <strong>{orderMoney(order.total)}</strong>
               </div>
+              <YouSave amount={order.total_savings} />
               <div className="order-bill-line">
                 <span>Wallet applied</span>
                 <strong>{orderMoney(order.wallet_amount)}</strong>

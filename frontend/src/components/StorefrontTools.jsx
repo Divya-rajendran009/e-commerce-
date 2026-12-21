@@ -1,14 +1,13 @@
 import { recordActivity } from '../services/activity'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRight, Camera, ChevronDown, Clock3, MapPin, Mic, MicOff, Search, X } from 'lucide-react'
+import { ArrowRight, ChevronDown, Clock3, MapPin, Mic, MicOff, Search, X } from 'lucide-react'
 import api from '../services/api'
 import { useAuth } from '../context/AuthContext'
 
 export const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(Number(value) || 0)
 export function readPin() { try { return localStorage.getItem('pandiyan_pin') || '' } catch { return '' } }
 
-const ListScanDialog = lazy(() => import('./ListScanDialog'))
 const SpeechRecognition = typeof window === 'undefined' ? null : (window.SpeechRecognition || window.webkitSpeechRecognition || null)
 const VOICE_LANGUAGES = [{ code: 'en-IN', label: 'English' }, { code: 'ta-IN', label: 'தமிழ்' }]
 const VOICE_ERRORS = {
@@ -59,9 +58,6 @@ function useVoiceSearch(onFinal) {
 export function StoreSearch() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { user } = useAuth()
-  const fileInput = useRef(null)
-  const [scanFile, setScanFile] = useState(null)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [results, setResults] = useState([])
@@ -83,15 +79,9 @@ export function StoreSearch() {
   const remember = (term) => { const next = [term, ...recent.filter(x => x !== term)].slice(0, 5); setRecent(next); try { localStorage.setItem('pandiyan_searches', JSON.stringify(next)) } catch { /* Storage is optional. */ } }
   const search = (term) => { const text = term.trim(); if (text) { remember(text); recordActivity('search') }; setOpen(false); navigate(`/products${text ? `?search=${encodeURIComponent(text)}` : ''}`) }
   const voice = useVoiceSearch((text) => { setQuery(text); search(text) })
-  const openScan = () => {
-    if (!user) { navigate('/login', { state: { from: location.pathname + location.search } }); return }
-    fileInput.current?.click()
-  }
   return <div className="store-search" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false) }} onKeyDown={e => { if (e.key === 'Escape') setOpen(false) }}>
-    <form className="search-box" role="search" onSubmit={e => { e.preventDefault(); search(query) }}><input aria-label="Search products" aria-controls={open ? 'search-suggestions' : undefined} placeholder="Search for milk, rice, everyday essentials…" value={query} onFocus={() => setOpen(true)} onChange={e => { setQuery(e.target.value); setOpen(true) }} />{query && <button type="button" className="search-clear" aria-label="Clear search" onClick={() => setQuery('')}><X size={16} /></button>}{voice.supported && <button type="button" className={`search-tool${voice.listening ? ' listening' : ''}`} aria-label={voice.listening ? 'Stop voice search' : 'Search by voice'} aria-pressed={voice.listening} onClick={() => { setOpen(false); voice.listening ? voice.stop() : voice.start() }}>{voice.listening ? <MicOff size={19} /> : <Mic size={19} />}</button>}<button type="button" className="search-tool" aria-label="Upload a photo of your shopping list" title="Snap your shopping list" onClick={openScan}><Camera size={19} /></button><button type="submit" aria-label="Search products"><Search size={21} aria-hidden="true" /></button></form>
-    <input ref={fileInput} type="file" accept="image/*" hidden onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) setScanFile(file) }} />
+    <form className="search-box" role="search" onSubmit={e => { e.preventDefault(); search(query) }}><input aria-label="Search products" aria-controls={open ? 'search-suggestions' : undefined} placeholder="Search for milk, rice, everyday essentials…" value={query} onFocus={() => setOpen(true)} onChange={e => { setQuery(e.target.value); setOpen(true) }} />{query && <button type="button" className="search-clear" aria-label="Clear search" onClick={() => setQuery('')}><X size={16} /></button>}{voice.supported && <button type="button" className={`search-tool${voice.listening ? ' listening' : ''}`} aria-label={voice.listening ? 'Stop voice search' : 'Search by voice'} aria-pressed={voice.listening} onClick={() => { setOpen(false); voice.listening ? voice.stop() : voice.start() }}>{voice.listening ? <MicOff size={19} /> : <Mic size={19} />}</button>}<button type="submit" aria-label="Search products"><Search size={21} aria-hidden="true" /></button></form>
     {(voice.listening || voice.error) && <div className="voice-panel" role="status"><span className="voice-dot">{voice.error ? <MicOff size={20} /> : <Mic size={20} />}</span><p>{voice.error || (voice.heard ? `“${voice.heard}”` : 'Listening… say what you need')}{!voice.error && <small>For example “tomato”, “ponni rice” or “பால்”</small>}</p>{voice.error ? <button type="button" className="text-button" onClick={voice.clearError}>OK</button> : <div className="voice-langs" role="group" aria-label="Voice search language">{VOICE_LANGUAGES.map(lang => <button type="button" key={lang.code} aria-pressed={voice.language === lang.code} onClick={() => voice.switchLanguage(lang.code)}>{lang.label}</button>)}</div>}</div>}
-    {scanFile && <Suspense fallback={null}><ListScanDialog file={scanFile} onClose={() => setScanFile(null)} onViewCart={() => navigate('/cart')} /></Suspense>}
     {open && <div className="search-suggestions" id="search-suggestions"><strong>{query.trim() ? 'Matching products' : recent.length ? 'Recent searches' : 'Find your everyday favourites'}</strong>{status && <p role="status">{status}</p>}{query.trim() ? results.map(p => <Link key={p.id} to={`/products/${p.id}`} onClick={() => { remember(query.trim()); setOpen(false) }}><Search size={16} /><span>{p.name}</span><small>{money(p.price)}</small></Link>) : (recent.length ? recent : ['Rice', 'Milk', 'Snacks']).map(term => <button type="button" key={term} onClick={() => search(term)}><Clock3 size={16} />{term}<ArrowRight size={14} /></button>)}</div>}
   </div>
 }

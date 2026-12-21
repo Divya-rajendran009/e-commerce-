@@ -6,6 +6,7 @@ import { useCart } from '../context/CartContext'
 import { LinePrices, YouSave } from '../components/Shared'
 import api, { errorMessage } from '../services/api'
 import PolicyLink from '../components/PolicyLink'
+import WalletRedeem from '../components/WalletRedeem'
 import LocationPicker from '../components/LocationPicker'
 import { hasLocation, joinAddress, streetAndArea } from '../utils/location'
 import { readPin } from '../components/StorefrontTools'
@@ -136,6 +137,7 @@ export default function Checkout() {
   const estimatedTotal = Number(quote?.total ?? estimate.estimatedTotal)
   const walletApplied = Number(quote?.wallet_amount || 0)
   const cashDue = estimatedTotal - walletApplied
+  const walletPaysAll = walletApplied > 0 && cashDue <= 0
   const belowMinimum = quote ? Number(quote.remaining_for_minimum) > 0 : subtotal < Number(storeSettings.minimum_order_value || 0)
   const quoteSignature = JSON.stringify({ items: items.map(({ id, quantity }) => ({ product_id: id, quantity })), delivery_pin_code: form.delivery_pin_code, coupon_code: form.coupon_code, use_wallet: useWallet })
   useEffect(() => {
@@ -207,23 +209,20 @@ export default function Checkout() {
         <label className="field"><span>Coupon code <small>(optional)</small></span><input autoCapitalize="characters" maxLength="40" value={form.coupon_code} onChange={(e) => setForm({ ...form, coupon_code: e.target.value.toUpperCase() })} placeholder="Enter a coupon code" /></label>
         <label className="field"><span>Delivery instructions <small>(optional)</small></span><textarea rows="2" value={form.instructions} onChange={(e) => setForm({ ...form, instructions: e.target.value })} /></label>
         <h2 className="payment-heading">Payment</h2>
-        {wallet?.spending_enabled && <label className="payment-option"><input type="checkbox" checked={useWallet} disabled={Number(wallet.balance) <= 0 || busy} onChange={(event) => setUseWallet(event.target.checked)} /><span><strong>Use referral wallet</strong><small>Available: ₹{Math.max(0, Number(wallet.balance)).toFixed(2)}</small></span></label>}
+        {user?.role === 'customer' && <WalletRedeem wallet={wallet} orderTotal={estimatedTotal} applied={useWallet} busy={busy} onChange={setUseWallet} />}
         {walletError && <p role="status">{walletError}</p>}
-        <label className="payment-option"><input type="radio" checked readOnly /> <span><strong>Cash on Delivery</strong><small>Pay when your order arrives</small></span><b>COD</b></label>
+        {!walletPaysAll && <label className="payment-option"><input type="radio" checked readOnly /> <span><strong>Cash on Delivery</strong><small>Pay when your order arrives</small></span><b>COD</b></label>}
         {unavailableItems && <div className="notice error" role="alert">Stock changed or an item is no longer available. Return to your basket and update the quantity or remove the item.</div>}
         {availabilityError && <div className="notice error" role="alert">We could not verify current stock. Retry before placing your order.</div>}
         {availabilityError && <button type="button" className="button secondary" onClick={() => setRefreshVersion((version) => version + 1)}>Retry availability check</button>}
         {error && <div className="notice error" role="alert">{error}</div>}
         {quote && <YouSave amount={quote.total_savings} />}
-        <button className="button primary full" disabled={busy || checkingAvailability || unavailableItems || availabilityError || !quote?.eligible || !supportedPin}>{busy ? 'Placing order…' : checkingAvailability ? 'Checking availability…' : !quote ? 'Waiting for order quote' : `Place order · COD ₹${cashDue.toFixed(2)}`}</button>
+        <button className="button primary full" disabled={busy || checkingAvailability || unavailableItems || availabilityError || !quote?.eligible || !supportedPin}>{busy ? 'Placing order…' : checkingAvailability ? 'Checking availability…' : !quote ? 'Waiting for order quote' : walletPaysAll ? 'Place order · Paid by wallet' : `Place order · COD ₹${cashDue.toFixed(2)}`}</button>
       </form>
       <aside className="summary-card">
         <h2>Your order</h2>
         {items.map((item) => <div className="summary-line" key={item.id}><span><b>{item.name}</b><LinePrices listPrice={listPrice(item)?.amount} isMrp={listPrice(item)?.isMrp} unitPrice={unitPrice(item)} quantity={item.quantity} /></span><strong>₹{(lineTotal(item)).toFixed(2)}</strong></div>)}
-        {quote ? <><div className="summary-line"><span>Actual price</span><strong>₹{Number(quote.list_total).toFixed(2)}</strong></div>{Number(quote.list_total) > Number(quote.subtotal) && <div className="summary-line"><span>Discount on products</span><strong>−₹{(Number(quote.list_total) - Number(quote.subtotal)).toFixed(2)}</strong></div>}{Number(quote.discount_amount) > 0 && <div className="summary-line"><span>Coupon discount</span><strong>−₹{Number(quote.discount_amount).toFixed(2)}</strong></div>}<div className="summary-line"><span>Delivery</span><strong>₹{Number(quote.delivery_fee).toFixed(2)}</strong></div><div className="summary-total"><span>Final price</span><strong>₹{Number(quote.total).toFixed(2)}</strong></div><YouSave amount={quote.total_savings} /><p>Estimated delivery: {quote.estimated_minutes_min}–{quote.estimated_minutes_max} minutes</p>{quote.availability_message && <p role="status">{quote.availability_message}</p>}</> : <p role="status">{quoteError || 'Choose a delivery PIN to get your exact order total.'}</p>}{quoteError && <button type="button" className="button secondary" onClick={() => setQuoteRetry(value => value + 1)}>Refresh quote</button>}
-        {useWallet && <><div className="summary-line"><span>Estimated wallet payment</span><strong>−₹{walletApplied.toFixed(2)}</strong></div><div className="summary-line"><span>Estimated cash on delivery</span><strong>₹{cashDue.toFixed(2)}</strong></div><p className="fine-print">Available wallet funds are applied after coupon and delivery calculations. Your confirmed order shows the final split.</p></>}
-
-
+        {quote ? <><div className="summary-line"><span>Actual price</span><strong>₹{Number(quote.list_total).toFixed(2)}</strong></div>{Number(quote.list_total) > Number(quote.subtotal) && <div className="summary-line"><span>Discount on products</span><strong>−₹{(Number(quote.list_total) - Number(quote.subtotal)).toFixed(2)}</strong></div>}{Number(quote.discount_amount) > 0 && <div className="summary-line"><span>Coupon discount</span><strong>−₹{Number(quote.discount_amount).toFixed(2)}</strong></div>}<div className="summary-line"><span>Delivery</span><strong>₹{Number(quote.delivery_fee).toFixed(2)}</strong></div><div className="summary-total"><span>Final price</span><strong>₹{Number(quote.total).toFixed(2)}</strong></div>{walletApplied > 0 && <><div className="summary-line"><span>Wallet redeemed</span><strong>−₹{walletApplied.toFixed(2)}</strong></div><div className="summary-line"><span>To pay on delivery</span><strong>₹{cashDue.toFixed(2)}</strong></div></>}<YouSave amount={quote.total_savings} /><p>Estimated delivery: {quote.estimated_minutes_min}–{quote.estimated_minutes_max} minutes</p>{quote.availability_message && <p role="status">{quote.availability_message}</p>}</> : <p role="status">{quoteError || 'Choose a delivery PIN to get your exact order total.'}</p>}{quoteError && <button type="button" className="button secondary" onClick={() => setQuoteRetry(value => value + 1)}>Refresh quote</button>}
         {belowMinimum && <p className="notice error">Add ₹{Number(quote?.remaining_for_minimum ?? (Number(storeSettings.minimum_order_value) - subtotal)).toFixed(2)} more to meet the ₹{Number(storeSettings.minimum_order_value).toFixed(2)} minimum merchandise subtotal.</p>}
         <p>Delivery is available to {supportedPins.join(' and ')}. Your service-area delivery fee and coupon-adjusted free-delivery eligibility are included in the quote above.</p>
         <p>The stated delivery window is {storeSettings.delivery_timeline}, subject to the store's operational capacity.</p>

@@ -236,6 +236,7 @@ class ReferralDashboardSerializer(serializers.Serializer):
     pending_commissions = serializers.DecimalField(max_digits=10, decimal_places=2)
     pending_next_expiry = serializers.DateTimeField(allow_null=True)
     wallet_balance = serializers.DecimalField(max_digits=10, decimal_places=2)
+    wallet_spending_enabled = serializers.BooleanField()
     wallet_transactions = WalletLedgerSerializer(many=True)
     rewards = CustomerReferralRewardSerializer(many=True)
 

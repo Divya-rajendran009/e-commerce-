@@ -1,4 +1,4 @@
-import { ArrowRight, Camera, Check, Gift, LocateFixed, MapPin, Mic, Truck } from 'lucide-react'
+import { ArrowRight, Check, Gift, LocateFixed, MapPin, Mic, Truck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import StoreLogo from '../components/StoreLogo'
@@ -115,7 +115,6 @@ export default function Onboarding() {
         <p className="onboarding-lead">A few things you can do with Pandiyan Stores:</p>
         <ul className="onboarding-features">
           <li><span><Mic size={20} /></span><div><strong>Search by voice</strong><small>Tap the mic in the search bar and say what you need — in English or Tamil.</small></div></li>
-          <li><span><Camera size={20} /></span><div><strong>Snap your shopping list</strong><small>Photograph your handwritten list and we’ll fill your cart for you.</small></div></li>
           <li><span><Truck size={20} /></span><div><strong>Fast local delivery</strong><small>Fresh groceries and essentials delivered from our Theni store.</small></div></li>
           <li><span><Gift size={20} /></span><div><strong>Refer &amp; earn</strong><small>Invite friends and earn wallet credit on their orders.</small></div></li>
         </ul>

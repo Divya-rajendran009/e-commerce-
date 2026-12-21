@@ -144,6 +144,7 @@ class ReferralMeView(APIView):
             "commission_rates": effective_commission_rates(program),
             "network_levels": referral_levels,
             "wallet_balance": wallet_balance,
+            "wallet_spending_enabled": program.wallet_spending_enabled,
             "pending_commissions": pending["amount"] or Decimal("0.00"),
             "pending_next_expiry": pending["next_expiry"],
             "wallet_transactions": wallet_entries,

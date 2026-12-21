@@ -391,22 +391,25 @@ def reverse_referral_rewards_for_order(order, *, reason):
             amount__gt=0,
         )
         for entry in entries:
-            WalletLedger.objects.get_or_create(
-                idempotency_key=f"reversal:{entry.idempotency_key}",
-                defaults={
-                    "reward": reward,
-                    "customer": entry.customer,
-                    "amount": -entry.amount,
-                    "description": f"Referral reward reversed for order {order.order_number}: {reason}"[:200],
-                    "transaction_type": WalletLedger.TransactionType.REVERSAL,
-                    "currency": entry.currency,
-                    "order": order,
-                    "referral": reward.referral,
-                    "level": reward.level,
-                    "configuration_version": reward.configuration_version,
-                    "reversal_of": entry,
-                },
-            )
+            # Money that already expired unspent is gone from the wallet, so do not take it back twice.
+            expired = WalletLedger.objects.filter(idempotency_key=f"expiry:{entry.pk}").values_list("amount", flat=True).first() or Decimal("0.00")
+            if entry.amount + expired > 0:
+                WalletLedger.objects.get_or_create(
+                    idempotency_key=f"reversal:{entry.idempotency_key}",
+                    defaults={
+                        "reward": reward,
+                        "customer": entry.customer,
+                        "amount": -(entry.amount + expired),
+                        "description": f"Referral reward reversed for order {order.order_number}: {reason}"[:200],
+                        "transaction_type": WalletLedger.TransactionType.REVERSAL,
+                        "currency": entry.currency,
+                        "order": order,
+                        "referral": reward.referral,
+                        "level": reward.level,
+                        "configuration_version": reward.configuration_version,
+                        "reversal_of": entry,
+                    },
+                )
             if entry.status != WalletLedger.Status.REVERSED:
                 entry.status = WalletLedger.Status.REVERSED
                 entry.save(update_fields=["status"])

@@ -166,7 +166,7 @@ export default function Checkout() {
     sending.current = true
     try {
       const { house, area, landmark, city, state, ...details } = form
-      const payload = { ...details, address: joinAddress([house, area, landmark && `Landmark: ${landmark.trim()}`, city, state, form.delivery_pin_code]), ...(place ? { delivery_latitude: place.latitude, delivery_longitude: place.longitude } : {}), expected_total: quote.total, expected_wallet_amount: quote.wallet_amount, use_wallet: useWallet, items: items.map(({ id, quantity }) => ({ product_id: id, quantity })) }
+      const payload = { ...details, address: joinAddress([house, area, landmark && `Landmark: ${landmark.trim()}`, city, state, form.delivery_pin_code]), ...(place ? { delivery_latitude: place.latitude, delivery_longitude: place.longitude } : {}), expected_total: quote.total, expected_wallet_amount: quote.wallet_amount, use_wallet: useWallet && walletApplied > 0, items: items.map(({ id, quantity }) => ({ product_id: id, quantity })) }
       const signature = JSON.stringify(payload)
       if (checkoutAttempt.current?.signature !== signature) checkoutAttempt.current = { signature, key: crypto.randomUUID() }
       const { data } = await api.post('/orders/', { ...payload, checkout_key: checkoutAttempt.current.key })

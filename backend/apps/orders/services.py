@@ -201,7 +201,12 @@ def place_order(*, customer, payload, quote_only=False):
             raise ValidationError(
                 {"use_wallet": "Wallet payments are currently disabled."}
             )
-        wallet_amount = min(total, max(Decimal("0.00"), balance(customer)))
+        if total >= program.wallet_min_order_amount:
+            wallet_amount = min(total, max(Decimal("0.00"), balance(customer)))
+        elif not quote_only:
+            raise ValidationError(
+                {"use_wallet": f"Wallet money can be used on orders of ₹{program.wallet_min_order_amount:.2f} or more."}
+            )
     if quote_only:
         return {
             "list_total": list_total, "total_savings": list_total - subtotal + discount,

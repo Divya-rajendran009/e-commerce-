@@ -17,4 +17,11 @@ describe('WalletRedeem', () => {
     expect(render({ balance: '120.00', spending_enabled: false })).not.toContain('<button')
     expect(render(null)).toBe('')
   })
+  it('needs the final price to reach the minimum', () => {
+    const wallet = { balance: '120.00', spending_enabled: true, min_order_amount: '1000.00' }
+    const below = render(wallet, { orderTotal: 999.99, applied: true })
+    expect(below).toContain('orders of ₹1000.00 or more'); expect(below).toContain('Add ₹0.01 more'); expect(below).not.toContain('<button')
+    expect(render(wallet, { orderTotal: 1000 })).toContain('Redeem ₹120.00')
+  })
+  it('says when money expires, in India time', () => expect(render({ balance: '120.00', spending_enabled: true, next_expiry: { amount: '80.00', expires_at: '2027-01-19T20:00:00Z' } })).toContain('₹80.00 expires on 20 Jan 2027'))
 })

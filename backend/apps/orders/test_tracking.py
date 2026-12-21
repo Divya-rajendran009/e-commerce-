@@ -90,6 +90,7 @@ class OrderTrackingTests(TestCase):
     def test_wallet_recharged_and_refunded_each_cycle(self):
         program = ReferralProgram.current()
         program.wallet_spending_enabled = True
+        program.wallet_min_order_amount = 0
         program.save()
         WalletLedger.objects.create(
             customer=self.customer,
@@ -112,6 +113,7 @@ class OrderTrackingTests(TestCase):
     def test_spent_wallet_credit_blocks_restore_without_stock_change(self):
         program = ReferralProgram.current()
         program.wallet_spending_enabled = True
+        program.wallet_min_order_amount = 0
         program.save()
         WalletLedger.objects.create(
             customer=self.customer,

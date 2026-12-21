@@ -55,7 +55,7 @@ class CommerceFlowTests(APITestCase):
         self.assertFalse(Order.objects.exists())
 
     def test_wallet_quote_does_not_spend_credits(self):
-        program=ReferralProgram.current(); program.wallet_spending_enabled=True; program.save()
+        program=ReferralProgram.current(); program.wallet_spending_enabled=True; program.wallet_min_order_amount=0; program.save()
         WalletLedger.objects.create(customer=self.customer,amount=100,transaction_type='credit')
         quote=self.quote(use_wallet=True)
         self.assertEqual(quote.status_code,200)
@@ -70,7 +70,7 @@ class CommerceFlowTests(APITestCase):
         self.product.refresh_from_db(); self.assertEqual(self.product.stock,20)
 
     def test_wallet_split_must_still_match_the_customer_quote(self):
-        program=ReferralProgram.current();program.wallet_spending_enabled=True;program.save()
+        program=ReferralProgram.current();program.wallet_spending_enabled=True; program.wallet_min_order_amount=0;program.save()
         WalletLedger.objects.create(customer=self.customer,amount=50,transaction_type='credit')
         response=self.client.post('/api/v1/orders/',{**self.payload,'use_wallet':True,'checkout_key':'fdc35558-437e-43d0-9d6d-481d1fa0c444','expected_total':'380','expected_wallet_amount':'100'},format='json')
         self.assertEqual(response.status_code,400)
@@ -78,7 +78,7 @@ class CommerceFlowTests(APITestCase):
         self.assertEqual(WalletLedger.objects.count(),1)
 
     def test_retry_recovers_original_order_after_quoted_wallet_was_spent(self):
-        program=ReferralProgram.current();program.wallet_spending_enabled=True;program.save()
+        program=ReferralProgram.current();program.wallet_spending_enabled=True; program.wallet_min_order_amount=0;program.save()
         WalletLedger.objects.create(customer=self.customer,amount=50,transaction_type='credit')
         payload={**self.payload,'use_wallet':True,'checkout_key':'a4e29042-ef37-45f9-9bb1-01bacf047637','expected_total':'380','expected_wallet_amount':'50'}
         first=self.client.post('/api/v1/orders/',payload,format='json')

@@ -30,4 +30,4 @@ class WalletLedgerAdmin(admin.ModelAdmin):
     list_display = ["customer", "transaction_type", "amount", "currency", "order", "level", "created_at"]
     list_filter = ["transaction_type", "status", "level"]
     search_fields = ["customer__email", "idempotency_key"]
-    readonly_fields = ["reward", "customer", "amount", "description", "transaction_type", "currency", "order", "referral", "level", "configuration_version", "status", "idempotency_key", "reversal_of", "created_at"]
+    readonly_fields = ["reward", "customer", "amount", "description", "transaction_type", "currency", "order", "referral", "level", "configuration_version", "status", "idempotency_key", "reversal_of", "expires_at", "created_at"]

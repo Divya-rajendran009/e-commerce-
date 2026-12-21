@@ -19,6 +19,7 @@ class WalletCheckoutTests(TestCase):
         self.product = Product.objects.create(category=self.category, name="Rice", slug="rice", sku="RICE", price=600, stock=30)
         self.program = ReferralProgram.current()
         self.program.wallet_spending_enabled = True
+        self.program.wallet_min_order_amount = 0
         self.program.save()
         WalletLedger.objects.create(customer=self.user, amount=120, transaction_type="credit", description="Reward")
         self.payload = dict(customer_name="Customer", phone="9000000001", address="Test address", delivery_pin_code="625531", items=[{"product_id": self.product.pk, "quantity": 1}], use_wallet=True, checkout_key=uuid4())

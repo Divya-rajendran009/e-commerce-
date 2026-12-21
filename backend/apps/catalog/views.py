@@ -277,6 +277,8 @@ def dashboard(request):
     if financial_allowed:
         from apps.referrals.models import WalletLedger
         from apps.customer_services.models import PaymentTransaction
+        from apps.referrals.wallet import expire_all_credits
+        expire_all_credits()
         ledger = WalletLedger.objects.all()
         payments = PaymentTransaction.objects.filter(status="successful")
         if start:
@@ -287,6 +289,7 @@ def dashboard(request):
             referral_reversals=Sum("amount", filter=Q(transaction_type="reversal")),
             wallet_redeemed=Sum("amount", filter=Q(transaction_type="redemption")),
             wallet_restored=Sum("amount", filter=Q(transaction_type="restore")),
+            wallet_expired=Sum("amount", filter=Q(transaction_type="expiry")),
         )
         response["referral_financials"] = {key: abs(value or 0) for key, value in totals.items()}
         balances = WalletLedger.objects.values("customer_id").annotate(balance=Sum("amount"))

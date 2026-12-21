@@ -15,6 +15,7 @@ from apps.accounts.models import User
 from apps.catalog.permissions import IsStoreAdmin, allowed_admin_module
 from apps.customer_services.models import AdminAuditEntry
 from .models import Referral, ReferralLevelRule, ReferralProgram, ReferralReward, WalletLedger
+from .wallet import balance, next_expiry
 from .services import qualifying_self_purchase_total, effective_commission_rates, qualification_window, settle_pending_commissions, pending_commission_summary, expire_pending_commissions
 from .serializers import (
     AdminWalletAdjustmentSerializer,
@@ -124,8 +125,8 @@ class ReferralMeView(APIView):
         self_purchase_total = qualifying_self_purchase_total(request.user, program, at=at)
         threshold = program.qualification_threshold
         referral_levels = referral_level_counts(request.user.pk, min(program.max_depth, 5))
+        wallet_balance = balance(request.user)
         wallet_entries = WalletLedger.objects.filter(customer=request.user).order_by("-created_at")[:100]
-        wallet_balance = WalletLedger.objects.filter(customer=request.user).aggregate(balance=Sum("amount"))["balance"] or Decimal("0.00")
         payload = {
             "referral_code": request.user.referral_code,
             "referral_url": f"/register?ref={request.user.referral_code}",
@@ -145,6 +146,9 @@ class ReferralMeView(APIView):
             "network_levels": referral_levels,
             "wallet_balance": wallet_balance,
             "wallet_spending_enabled": program.wallet_spending_enabled,
+            "wallet_min_order_amount": program.wallet_min_order_amount,
+            "wallet_expiry_days": program.wallet_expiry_days,
+            "wallet_next_expiry": next_expiry(request.user),
             "pending_commissions": pending["amount"] or Decimal("0.00"),
             "pending_next_expiry": pending["next_expiry"],
             "wallet_transactions": wallet_entries,
@@ -169,13 +173,17 @@ class ReferralWalletView(APIView):
     def get(self, request):
         settle_pending_commissions(request.user)
         pending = pending_commission_summary(request.user)
+        program = ReferralProgram.current()
+        available = balance(request.user)
         entries = WalletLedger.objects.filter(customer=request.user).order_by("-created_at")
-        balance = entries.aggregate(balance=Sum("amount"))["balance"] or Decimal("0.00")
         return Response({
-            "balance": balance,
+            "balance": available,
+            "next_expiry": next_expiry(request.user),
+            "expiry_days": program.wallet_expiry_days,
+            "min_order_amount": program.wallet_min_order_amount,
             "pending_commissions": pending["amount"] or Decimal("0.00"),
             "pending_next_expiry": pending["next_expiry"],
-            "spending_enabled": ReferralProgram.current().wallet_spending_enabled,
+            "spending_enabled": program.wallet_spending_enabled,
             "currency": "INR",
             "transactions": WalletLedgerSerializer(entries[:100], many=True).data,
         })
@@ -354,7 +362,7 @@ class AdminReferralNetworkDetailView(APIView):
         rewards = ReferralReward.objects.filter(
             Q(recipient=customer) | Q(referral__referred=customer)
         ).select_related("recipient", "order").order_by("-created_at")[:100]
-        wallet_entries = WalletLedger.objects.filter(customer=customer).order_by("-created_at")[:100]
+        wallet_balance = balance(customer)
         return Response({
             "customer": {
                 "id": customer.pk,
@@ -394,7 +402,7 @@ class AdminReferralNetworkDetailView(APIView):
             "wallet_transactions": AdminWalletLedgerSerializer(
                 WalletLedger.objects.filter(customer=customer).order_by("-created_at")[:100], many=True,
             ).data,
-            "wallet_balance": WalletLedger.objects.filter(customer=customer).aggregate(balance=Sum("amount"))["balance"] or Decimal("0.00"),
+            "wallet_balance": wallet_balance,
         })
 
 
@@ -518,8 +526,7 @@ class AdminWalletAdjustmentView(APIView):
         entry = WalletLedger.objects.select_for_update().filter(idempotency_key=key).first()
         if entry is None:
             if amount < 0:
-                balance = WalletLedger.objects.filter(customer=customer).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
-                if balance + amount < 0:
+                if balance(customer) + amount < 0:
                     return Response({"amount": "A wallet debit cannot make the available balance negative."}, status=status.HTTP_400_BAD_REQUEST)
             entry, created = WalletLedger.objects.get_or_create(
                 idempotency_key=key,

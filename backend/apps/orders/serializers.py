@@ -33,6 +33,8 @@ class OrderItemSerializer(serializers.ModelSerializer):
             "product_name",
             "sku",
             "unit_price",
+            "list_price",
+            "list_price_is_mrp",
             "quantity",
             "line_total",
             "image_url",
@@ -82,6 +84,8 @@ class OrderSerializer(serializers.ModelSerializer):
         return str(obj.total - obj.wallet_amount)
 
     items = OrderItemSerializer(many=True, read_only=True)
+    list_total = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    total_savings = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
 
     class Meta:
         model = Order
@@ -100,6 +104,8 @@ class OrderSerializer(serializers.ModelSerializer):
             "instructions",
             "delivery_latitude",
             "delivery_longitude",
+            "list_total",
+            "total_savings",
             "subtotal",
             "discount_amount",
             "delivery_fee",

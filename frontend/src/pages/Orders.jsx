@@ -3,7 +3,7 @@ import ReorderButton from '../components/ReorderButton'
 import '../order-tracking.css'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ErrorState, Loading } from '../components/Shared'
+import { ErrorState, Loading, YouSave } from '../components/Shared'
 import api, { errorMessage } from '../services/api'
 
 const labels = {
@@ -90,12 +90,18 @@ export default function Orders() {
         <div className="summary-card order-confirmation-summary">
           <h2>Order total</h2>
           <div className="summary-line">
-            <span>Merchandise subtotal</span>
-            <strong>₹{Number(placedOrder.subtotal).toFixed(2)}</strong>
+            <span>Actual price</span>
+            <strong>₹{Number(placedOrder.list_total).toFixed(2)}</strong>
           </div>
+          {Number(placedOrder.list_total) > Number(placedOrder.subtotal) && (
+            <div className="summary-line">
+              <span>Discount on products</span>
+              <strong>−₹{(Number(placedOrder.list_total) - Number(placedOrder.subtotal)).toFixed(2)}</strong>
+            </div>
+          )}
           {Number(placedOrder.discount_amount) > 0 && (
             <div className="summary-line">
-              <span>Product/coupon discounts</span>
+              <span>Coupon discount</span>
               <strong>−₹{Number(placedOrder.discount_amount).toFixed(2)}</strong>
             </div>
           )}
@@ -105,10 +111,15 @@ export default function Orders() {
               {Number(placedOrder.delivery_fee) ? `₹${Number(placedOrder.delivery_fee).toFixed(2)}` : 'Free'}
             </strong>
           </div>
+          <div className="summary-line">
+            <span>Final price</span>
+            <strong>₹{Number(placedOrder.total).toFixed(2)}</strong>
+          </div>
           <div className="summary-total">
             <span>Cash on delivery</span>
             <strong>₹{Number(placedOrder.amount_due ?? placedOrder.total).toFixed(2)}</strong>
           </div>
+          <YouSave amount={placedOrder.total_savings} />
         </div>
       )}
       {notice && (

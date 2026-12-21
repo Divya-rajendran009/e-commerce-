@@ -28,6 +28,21 @@ export function ProductPrice({ product }) {
   </div>
 }
 
+const rupees = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2, minimumFractionDigits: Number(value) % 1 ? 2 : 0 }).format(value)
+
+// "MRP ₹160 · Your price ₹150 each" for one line of an order.
+export function LinePrices({ listPrice, isMrp, unitPrice, quantity }) {
+  const list = Number(listPrice), paid = Number(unitPrice)
+  return <small className="line-prices">
+    {list > 0 && <>{isMrp ? 'MRP' : 'Regular price'} {list > paid ? <s>{rupees(list)}</s> : rupees(list)} · </>}Your price <b>{rupees(paid)}</b> × {quantity}
+    {list > paid && <em>You save {rupees((list - paid) * quantity)}</em>}
+  </small>
+}
+
+export function YouSave({ amount }) {
+  return Number(amount) >= 0.01 ? <p className="you-save" role="status">🎉 You save {rupees(amount)} on this order</p> : null
+}
+
 export function WholesaleNudge({ product, quantity = 0, compact = false }) {
   const tier = wholesaleTier(product)
   if (!tier) return null

@@ -58,12 +58,21 @@ def render_invoice(snapshot, include_qr=True):
         "heading", parent=normal, fontName="InvoiceBold", fontSize=20, leading=28
     )
     small = ParagraphStyle("small", parent=normal, fontSize=8, leading=12)
+    saved = ParagraphStyle(
+        "saved", parent=normal, fontName="InvoiceBold", fontSize=13, leading=18, alignment=1, textColor=colors.HexColor("#1f6b2c")
+    )
 
     def p(value, style=normal):
         return Paragraph(escape(str(value)).replace("\n", "<br/>"), style)
 
     def money(value):
-        return f"INR {Decimal(value):,.2f}"
+        return f"₹{Decimal(value):,.2f}".replace("₹-", "-₹")
+
+    def list_price(item):
+        if not item["list_price"]:
+            return p("-")
+        # The store has no confirmed MRP for some products; say so rather than call it MRP.
+        return p(money(item["list_price"]) + ("" if item["list_price_is_mrp"] else "\n(regular price)"))
 
     story = [
         p(snapshot["store"]["name"], heading),
@@ -80,18 +89,19 @@ def render_invoice(snapshot, include_qr=True):
         p(f"{snapshot['customer']['pin']} | {snapshot['customer']['phone']}"),
         Spacer(1, 20),
     ]
-    rows = [[p("ITEM"), p("UNIT PRICE"), p("QTY"), p("AMOUNT")]]
+    rows = [[p("ITEM"), p("MRP"), p("YOUR PRICE"), p("QTY"), p("AMOUNT")]]
     for item in snapshot["items"]:
         rows.append(
             [
                 p(item["name"] + "\nSKU: " + item["sku"]),
+                list_price(item),
                 p(money(item["unit_price"])),
                 p(item["quantity"]),
                 p(money(item["line_total"])),
             ]
         )
     table = LongTable(
-        rows, colWidths=[245, 100, 42, 124 - 42], repeatRows=1, hAlign="LEFT"
+        rows, colWidths=[187, 92, 92, 36, 104], repeatRows=1, hAlign="LEFT"
     )
     table.setStyle(
         TableStyle(
@@ -105,17 +115,20 @@ def render_invoice(snapshot, include_qr=True):
         )
     )
     story += [table, Spacer(1, 18)]
+    product_savings = Decimal(snapshot["list_total"]) - Decimal(snapshot["subtotal"])
+    savings = Decimal(snapshot["savings"])
     totals = [
-        ("Subtotal", snapshot["subtotal"]),
-        ("Discount", str(-Decimal(snapshot["discount"]))),
+        ("Actual price", snapshot["list_total"]),
+        ("Discount on products", -product_savings),
+        ("Coupon discount", -Decimal(snapshot["discount"])),
         ("Delivery", snapshot["delivery"]),
-        ("Order total", snapshot["total"]),
+        ("Final price", snapshot["total"]),
         ("Wallet applied at issue", snapshot["wallet"]),
         ("COD portion", snapshot["cod"]),
     ]
     summary = Table(
         [[p(label), p(money(value))] for label, value in totals],
-        colWidths=[335, 134],
+        colWidths=[377, 134],
         hAlign="LEFT",
     )
     summary.setStyle(
@@ -123,14 +136,29 @@ def render_invoice(snapshot, include_qr=True):
             [
                 ("TOPPADDING", (0, 0), (-1, -1), 5),
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-                ("BACKGROUND", (0, 3), (-1, 3), colors.HexColor("#eef4eb")),
+                ("BACKGROUND", (0, 4), (-1, 4), colors.HexColor("#eef4eb")),
             ]
         )
     )
+
+    def saved_box(amount):
+        box = Table([[p(f"You save {money(amount)} on this order", saved)]], colWidths=[511], hAlign="LEFT")
+        box.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#e3f3e1")),
+                    ("TOPPADDING", (0, 0), (-1, -1), 9),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 11),
+                ]
+            )
+        )
+        return box
+
     story.append(
         KeepTogether(
             [
                 summary,
+                *([Spacer(1, 12), saved_box(savings)] if savings > 0 else []),
                 Spacer(1, 14),
                 p(
                     f"Status at issue: {snapshot['status']}. Payment status at issue: {snapshot['payment_status']}.",
@@ -204,10 +232,14 @@ def get_invoice(order, *, include_qr=True):
                 "sku": item.sku,
                 "quantity": item.quantity,
                 "unit_price": str(item.unit_price),
+                "list_price": "" if item.list_price is None else str(item.list_price),
+                "list_price_is_mrp": item.list_price_is_mrp,
                 "line_total": str(item.line_total),
             }
             for item in order.items.order_by("id")
         ],
+        "list_total": str(order.list_total),
+        "savings": str(order.total_savings),
         "subtotal": str(order.subtotal),
         "discount": str(order.discount_amount),
         "delivery": str(order.delivery_fee),

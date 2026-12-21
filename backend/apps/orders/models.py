@@ -1,3 +1,4 @@
+from decimal import Decimal
 import uuid
 from django.conf import settings
 from django.db import models
@@ -58,6 +59,15 @@ class Order(models.Model):
             self.order_number = f"SM-{uuid.uuid4().hex[:12].upper()}"
         super().save(*args, **kwargs)
 
+    @property
+    def list_total(self):
+        """What the items would cost at MRP / regular price."""
+        return sum((item.list_total for item in self.items.all()), Decimal("0.00"))
+
+    @property
+    def total_savings(self):
+        return self.list_total - self.subtotal + self.discount_amount
+
 class OrderItem(models.Model):
     picked_quantity = models.PositiveIntegerField(default=0)
     category_snapshot = models.ForeignKey("catalog.Category", null=True, blank=True, on_delete=models.PROTECT)
@@ -66,8 +76,15 @@ class OrderItem(models.Model):
     product_name = models.CharField(max_length=150)
     sku = models.CharField(max_length=40)
     unit_price = models.DecimalField(max_digits=10, decimal_places=2)
+    # MRP or regular price per unit when the order was placed; empty when the store had no genuine one.
+    list_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    list_price_is_mrp = models.BooleanField(default=False, db_default=False)
     quantity = models.PositiveIntegerField()
     line_total = models.DecimalField(max_digits=10, decimal_places=2)
+
+    @property
+    def list_total(self):
+        return self.line_total if self.list_price is None else self.list_price * self.quantity
 
 class InventoryMovement(models.Model):
     class Kind(models.TextChoices):

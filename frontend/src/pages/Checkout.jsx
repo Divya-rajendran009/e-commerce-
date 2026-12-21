@@ -3,14 +3,14 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
-import { ProductPrice } from '../components/Shared'
+import { LinePrices, YouSave } from '../components/Shared'
 import api, { errorMessage } from '../services/api'
 import PolicyLink from '../components/PolicyLink'
 import LocationPicker from '../components/LocationPicker'
 import { hasLocation, joinAddress, streetAndArea } from '../utils/location'
 import { readPin } from '../components/StorefrontTools'
 import { deliveryQuote } from '../utils/delivery'
-import { lineTotal } from '../utils/cart'
+import { lineTotal, listPrice, unitPrice } from '../utils/cart'
 
 const defaultSettings = {
   store_name: 'Pandiyan Stores',
@@ -214,12 +214,13 @@ export default function Checkout() {
         {availabilityError && <div className="notice error" role="alert">We could not verify current stock. Retry before placing your order.</div>}
         {availabilityError && <button type="button" className="button secondary" onClick={() => setRefreshVersion((version) => version + 1)}>Retry availability check</button>}
         {error && <div className="notice error" role="alert">{error}</div>}
+        {quote && <YouSave amount={quote.total_savings} />}
         <button className="button primary full" disabled={busy || checkingAvailability || unavailableItems || availabilityError || !quote?.eligible || !supportedPin}>{busy ? 'Placing order…' : checkingAvailability ? 'Checking availability…' : !quote ? 'Waiting for order quote' : `Place order · COD ₹${cashDue.toFixed(2)}`}</button>
       </form>
       <aside className="summary-card">
         <h2>Your order</h2>
-        {items.map((item) => <div className="summary-line" key={item.id}><span>{item.name} × {item.quantity}<ProductPrice product={item} /></span><strong>₹{(lineTotal(item)).toFixed(2)}</strong></div>)}
-        {quote ? <><div className="summary-line"><span>Items</span><strong>₹{Number(quote.subtotal).toFixed(2)}</strong></div><div className="summary-line"><span>Coupon savings</span><strong>−₹{Number(quote.discount_amount).toFixed(2)}</strong></div><div className="summary-line"><span>Delivery</span><strong>₹{Number(quote.delivery_fee).toFixed(2)}</strong></div><div className="summary-total"><span>Total</span><strong>₹{Number(quote.total).toFixed(2)}</strong></div><p>Estimated delivery: {quote.estimated_minutes_min}–{quote.estimated_minutes_max} minutes</p>{quote.availability_message && <p role="status">{quote.availability_message}</p>}</> : <p role="status">{quoteError || 'Choose a delivery PIN to get your exact order total.'}</p>}{quoteError && <button type="button" className="button secondary" onClick={() => setQuoteRetry(value => value + 1)}>Refresh quote</button>}
+        {items.map((item) => <div className="summary-line" key={item.id}><span><b>{item.name}</b><LinePrices listPrice={listPrice(item)?.amount} isMrp={listPrice(item)?.isMrp} unitPrice={unitPrice(item)} quantity={item.quantity} /></span><strong>₹{(lineTotal(item)).toFixed(2)}</strong></div>)}
+        {quote ? <><div className="summary-line"><span>Actual price</span><strong>₹{Number(quote.list_total).toFixed(2)}</strong></div>{Number(quote.list_total) > Number(quote.subtotal) && <div className="summary-line"><span>Discount on products</span><strong>−₹{(Number(quote.list_total) - Number(quote.subtotal)).toFixed(2)}</strong></div>}{Number(quote.discount_amount) > 0 && <div className="summary-line"><span>Coupon discount</span><strong>−₹{Number(quote.discount_amount).toFixed(2)}</strong></div>}<div className="summary-line"><span>Delivery</span><strong>₹{Number(quote.delivery_fee).toFixed(2)}</strong></div><div className="summary-total"><span>Final price</span><strong>₹{Number(quote.total).toFixed(2)}</strong></div><YouSave amount={quote.total_savings} /><p>Estimated delivery: {quote.estimated_minutes_min}–{quote.estimated_minutes_max} minutes</p>{quote.availability_message && <p role="status">{quote.availability_message}</p>}</> : <p role="status">{quoteError || 'Choose a delivery PIN to get your exact order total.'}</p>}{quoteError && <button type="button" className="button secondary" onClick={() => setQuoteRetry(value => value + 1)}>Refresh quote</button>}
         {useWallet && <><div className="summary-line"><span>Estimated wallet payment</span><strong>−₹{walletApplied.toFixed(2)}</strong></div><div className="summary-line"><span>Estimated cash on delivery</span><strong>₹{cashDue.toFixed(2)}</strong></div><p className="fine-print">Available wallet funds are applied after coupon and delivery calculations. Your confirmed order shows the final split.</p></>}
 
 

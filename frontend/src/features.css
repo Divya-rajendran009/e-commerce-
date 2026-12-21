@@ -69,3 +69,10 @@
 .location-pin .map-credit { margin-top: 6px; font-size: 11px; }
 .address-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; }
 .address-row .field { min-width: 0; }
+
+/* MRP, price paid and savings on checkout and orders. */
+.summary-line > span > b { color: var(--ink); font-size: 14px; font-weight: 600; }
+.line-prices { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.line-prices b { color: var(--ink); }
+.line-prices em { display: block; color: var(--green-dark); font-style: normal; font-weight: 700; }
+.you-save, .summary-card > .you-save { margin: 12px 0; padding: 10px 12px; border-radius: 9px; background: #e3f3e1; color: #1f6b2c; font-size: 14px; font-weight: 700; text-align: center; }

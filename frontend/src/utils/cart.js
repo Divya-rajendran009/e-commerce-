@@ -38,3 +38,15 @@ export function unitPrice(product, quantity = product.quantity) {
 }
 
 export const lineTotal = (item) => unitPrice(item) * item.quantity
+
+// The higher price to compare against, by the same rule the server uses for orders and invoices.
+// A sample MRP is never used: that would claim a false saving.
+export function listPrice(product, quantity = product.quantity || 1) {
+  const paid = unitPrice(product, quantity)
+  const mrp = Number(product.mrp)
+  if (product.mrp && !product.mrp_is_sample && mrp >= paid) return { amount: mrp, isMrp: true }
+  const regular = [Number(product.regular_price), Number(product.price)].find((amount) => amount > paid)
+  return regular ? { amount: regular, isMrp: false } : null
+}
+
+export const listTotal = (items) => items.reduce((sum, item) => sum + (listPrice(item)?.amount ?? unitPrice(item)) * item.quantity, 0)

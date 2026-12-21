@@ -98,6 +98,8 @@ class OrderSerializer(serializers.ModelSerializer):
             "phone",
             "address",
             "instructions",
+            "delivery_latitude",
+            "delivery_longitude",
             "subtotal",
             "discount_amount",
             "delivery_fee",
@@ -156,6 +158,8 @@ class CreateOrderSerializer(serializers.Serializer):
     phone = serializers.CharField(max_length=20)
     address = serializers.CharField()
     instructions = serializers.CharField(required=False, allow_blank=True)
+    delivery_latitude = serializers.DecimalField(max_digits=9, decimal_places=6, min_value=-90, max_value=90, allow_null=True, required=False)
+    delivery_longitude = serializers.DecimalField(max_digits=9, decimal_places=6, min_value=-180, max_value=180, allow_null=True, required=False)
     payment_method = serializers.ChoiceField(choices=["cod"], default="cod")
     coupon_code = serializers.CharField(required=False, allow_blank=True, max_length=40)
     delivery_pin_code = serializers.RegexField(r"^[1-9][0-9]{5}$")
@@ -166,4 +170,6 @@ class CreateOrderSerializer(serializers.Serializer):
                 raise serializers.ValidationError(
                     {field: "This field cannot be blank."}
                 )
+        if (attrs.get("delivery_latitude") is None) != (attrs.get("delivery_longitude") is None):
+            raise serializers.ValidationError({"delivery_latitude": "Provide both location coordinates or neither."})
         return attrs

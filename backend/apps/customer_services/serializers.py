@@ -412,10 +412,12 @@ class DeliveryAssignmentSerializer(serializers.ModelSerializer):
     order_number = serializers.CharField(source="order.order_number", read_only=True)
     customer_name = serializers.CharField(source="order.customer_name", read_only=True)
     address = serializers.CharField(source="order.address", read_only=True)
+    customer_latitude = serializers.DecimalField(source="order.delivery_latitude", max_digits=9, decimal_places=6, read_only=True)
+    customer_longitude = serializers.DecimalField(source="order.delivery_longitude", max_digits=9, decimal_places=6, read_only=True)
 
     class Meta:
         model = DeliveryAssignment
-        fields = ["id", "order", "order_number", "customer_name", "address", "personnel", "status", "scheduled_at", "dispatched_at", "delivered_at", "failed_at", "delivery_note", "proof_reference", "latitude", "longitude", "location_shared_at", "order_status", "updated_at"]
+        fields = ["id", "order", "order_number", "customer_name", "address", "customer_latitude", "customer_longitude", "personnel", "status", "scheduled_at", "dispatched_at", "delivered_at", "failed_at", "delivery_note", "proof_reference", "latitude", "longitude", "location_shared_at", "order_status", "updated_at"]
         read_only_fields = ["id", "order", "order_number", "customer_name", "address", "location_shared_at", "updated_at"]
 
     def validate_personnel(self, personnel):

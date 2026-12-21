@@ -6,18 +6,23 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from .models import PhoneOTP, User
 from .serializers import LoginSerializer, LogoutSerializer, OTPRequestSerializer, OTPVerifySerializer, RegistrationSerializer, UserSerializer, referrer_for_code
 
 class RegisterView(APIView):
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "register"
     serializer_class = RegistrationSerializer
 
     def post(self, request):
         serializer = RegistrationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = serializer.save()
+        try:
+            user = serializer.save()
+        except IntegrityError:  # the same number signed up at the same moment (e.g. a double tap)
+            raise ValidationError({"phone": ["This number already has an account. Please sign in."]})
         refresh = RefreshToken.for_user(user)
         return Response({"user": UserSerializer(user).data, "access": str(refresh.access_token), "refresh": str(refresh)}, status=status.HTTP_201_CREATED)
 

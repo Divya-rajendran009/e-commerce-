@@ -6,6 +6,8 @@ import { useCart } from '../context/CartContext'
 import { ProductPrice } from '../components/Shared'
 import api, { errorMessage } from '../services/api'
 import PolicyLink from '../components/PolicyLink'
+import LocationPicker from '../components/LocationPicker'
+import { hasLocation, joinAddress, streetAndArea } from '../utils/location'
 import { readPin } from '../components/StorefrontTools'
 import { deliveryQuote } from '../utils/delivery'
 import { lineTotal } from '../utils/cart'
@@ -25,7 +27,12 @@ const defaultSettings = {
 export default function Checkout() {
   const { user } = useAuth()
   const { items, subtotal, clear, syncProduct } = useCart()
-  const [form, setForm] = useState({ customer_name: user?.full_name || `${user?.first_name || ''} ${user?.last_name || ''}`.trim(), phone: user?.phone || '', address: '', delivery_pin_code: readPin(), coupon_code: '', instructions: '', payment_method: 'cod' })
+  const [form, setForm] = useState({ customer_name: user?.full_name || `${user?.first_name || ''} ${user?.last_name || ''}`.trim(), phone: user?.phone || '', house: '', area: '', landmark: '', city: '', state: '', delivery_pin_code: readPin(), coupon_code: '', instructions: '', payment_method: 'cod' })
+  const [place, setPlace] = useState(null)
+  const [savedId, setSavedId] = useState('')
+  const [addressesReady, setAddressesReady] = useState(false)
+  const [saveAddress, setSaveAddress] = useState(true)
+  const houseInput = useRef(null)
   const [error, setError] = useState('')
   const [quote, setQuote] = useState(null)
   const [quoteError, setQuoteError] = useState('')
@@ -54,7 +61,7 @@ export default function Checkout() {
       let selected = ''; try { selected = localStorage.getItem('pandiyan_address') || '' } catch { /* Optional storage. */ }
       const preferred = saved.find(address => String(address.id) === selected) || saved.find((address) => address.is_default)
       if (preferred) useAddress(preferred)
-    }).catch((e) => setSettingsError(errorMessage(e)))
+    }).catch((e) => setSettingsError(errorMessage(e))).finally(() => setAddressesReady(true))
   }, [])
 
   useEffect(() => {
@@ -78,14 +85,41 @@ export default function Checkout() {
     return () => { current = false }
   }, [cartIds, refreshVersion])
 
-  const useAddress = (address) => setForm((current) => ({
-    ...current,
-    customer_name: address.recipient_name,
-    phone: address.mobile_number,
-    address: [address.address_line1, address.address_line2, address.locality, address.landmark, address.city, address.state, address.pin_code].filter(Boolean).join(', '),
-    delivery_pin_code: address.pin_code || '',
-    instructions: address.delivery_instructions || '',
-  }))
+  const useAddress = (address) => {
+    setSavedId(String(address.id))
+    setPlace(hasLocation(address) ? { latitude: address.latitude, longitude: address.longitude } : null)
+    setForm((current) => ({
+      ...current,
+      customer_name: address.recipient_name,
+      phone: address.mobile_number,
+      house: address.address_line1 || '',
+      area: joinAddress([address.address_line2, address.locality]),
+      landmark: address.landmark || '',
+      city: address.city || '',
+      state: address.state || '',
+      delivery_pin_code: address.pin_code || '',
+      instructions: address.delivery_instructions || '',
+    }))
+  }
+
+  const enterNewAddress = () => {
+    setSavedId(''); setPlace(null)
+    setForm((current) => ({ ...current, house: '', area: '', landmark: '', city: '', state: '', instructions: '' }))
+  }
+
+  // Location fills in everything except the house number, which only the customer knows.
+  const applyLocation = (found, address, tapped) => {
+    setPlace(found)
+    if (!found) return
+    const wasSaved = Boolean(savedId)
+    setSavedId('')
+    setForm((current) => ({
+      ...current,
+      ...(wasSaved ? { house: '', landmark: '', instructions: '' } : {}),
+      ...(address ? { area: streetAndArea(address, found.accuracy), city: address.city, state: address.state, delivery_pin_code: address.pin_code || current.delivery_pin_code } : wasSaved ? { area: '', city: '', state: '' } : {}),
+    }))
+    if (tapped && address) houseInput.current?.focus()
+  }
 
   useEffect(() => {
     const changed = event => {
@@ -129,10 +163,15 @@ export default function Checkout() {
     setBusy(true)
     sending.current = true
     try {
-      const payload = { ...form, expected_total: quote.total, expected_wallet_amount: quote.wallet_amount, use_wallet: useWallet, items: items.map(({ id, quantity }) => ({ product_id: id, quantity })) }
+      const { house, area, landmark, city, state, ...details } = form
+      const payload = { ...details, address: joinAddress([house, area, landmark && `Landmark: ${landmark.trim()}`, city, state, form.delivery_pin_code]), ...(place ? { delivery_latitude: place.latitude, delivery_longitude: place.longitude } : {}), expected_total: quote.total, expected_wallet_amount: quote.wallet_amount, use_wallet: useWallet, items: items.map(({ id, quantity }) => ({ product_id: id, quantity })) }
       const signature = JSON.stringify(payload)
       if (checkoutAttempt.current?.signature !== signature) checkoutAttempt.current = { signature, key: crypto.randomUUID() }
       const { data } = await api.post('/orders/', { ...payload, checkout_key: checkoutAttempt.current.key })
+      if (saveAddress && !savedId) {
+        // The order is already placed, so a problem saving the address must not get in the way.
+        await api.post('/account/addresses/', { recipient_name: form.customer_name.trim(), mobile_number: form.phone.replace(/[^\d+]/g, ''), address_line1: house.trim(), locality: area.trim(), landmark: landmark.trim(), city: city.trim(), state: state.trim() || 'Tamil Nadu', pin_code: form.delivery_pin_code, delivery_instructions: form.instructions, is_default: !addresses.length, ...(place ? { latitude: place.latitude, longitude: place.longitude } : {}) }).catch(() => {})
+      }
       clear()
       navigate(`/orders/${data.id}?placed=1`)
     } catch (e) {
@@ -153,13 +192,18 @@ export default function Checkout() {
     <div className="cart-layout">
       <form className="checkout-form" onSubmit={submit}>
         <div className="checkout-steps"><span>1 · Basket</span><strong>2 · Delivery & payment</strong><span>3 · Confirmation</span></div><h2>Delivery details</h2>
-        {addresses.length > 0 && <label className="field"><span>Use a saved address</span><select defaultValue="" onChange={(event) => { const address = addresses.find((item) => String(item.id) === event.target.value); if (address) useAddress(address) }}><option value="">Enter delivery details manually</option>{addresses.map((address) => <option key={address.id} value={address.id}>{address.recipient_name} · {address.city} · {address.pin_code}{address.is_default ? ' (default)' : ''}</option>)}</select></label>}
+        {addresses.length > 0 && <label className="field"><span>Deliver to</span><select value={savedId} onChange={(event) => { const address = addresses.find((item) => String(item.id) === event.target.value); if (address) useAddress(address); else enterNewAddress() }}>{addresses.map((address) => <option key={address.id} value={address.id}>{address.label || address.recipient_name} · {address.address_line1}, {address.city} · {address.pin_code}</option>)}<option value="">+ A new address</option></select></label>}
         {settingsError && <p className="fine-print" role="status">{settingsError}</p>}
+        <LocationPicker value={place} onChange={applyLocation} auto={addressesReady && !addresses.length && !form.area} />
+        <label className="field"><span>House / flat no., building</span><input ref={houseInput} required autoComplete="address-line1" maxLength="200" value={form.house} onChange={(e) => setForm({ ...form, house: e.target.value })} placeholder="e.g. 12B, first floor" /></label>
+        <label className="field"><span>Street and area</span><input required autoComplete="address-line2" maxLength="120" value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} placeholder="e.g. Madurai Road, Bangalamedu" /></label>
+        <label className="field"><span>Landmark <small>(optional)</small></span><input maxLength="200" value={form.landmark} onChange={(e) => setForm({ ...form, landmark: e.target.value })} placeholder="e.g. near the bus stand" /></label>
+        <div className="address-row"><label className="field"><span>Town / city</span><input required autoComplete="address-level2" maxLength="100" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} placeholder="e.g. Theni" /></label>
+        <label className="field"><span>PIN code</span><input required inputMode="numeric" autoComplete="postal-code" pattern="[1-9][0-9]{5}" maxLength="6" value={form.delivery_pin_code} onChange={(e) => setForm({ ...form, delivery_pin_code: e.target.value })} placeholder="6 digits" aria-describedby="checkout-pin-help" /></label></div>
+        <p id="checkout-pin-help" className="fine-print">{supportedPin ? 'Yes, we deliver to this PIN code.' : `Delivery is available only to PIN codes ${supportedPins.join(' and ')}.`}</p>
         <label className="field"><span>Full name</span><input required autoComplete="name" maxLength="150" value={form.customer_name} onChange={(e) => setForm({ ...form, customer_name: e.target.value })} /></label>
         <label className="field"><span>Mobile number</span><input required autoComplete="tel" type="tel" maxLength="20" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
-        <label className="field"><span>Delivery address</span><textarea required autoComplete="street-address" rows="4" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="House / flat, street, area, city" /></label>
-        <label className="field"><span>PIN code</span><input required inputMode="numeric" autoComplete="postal-code" pattern="[1-9][0-9]{5}" maxLength="6" value={form.delivery_pin_code} onChange={(e) => setForm({ ...form, delivery_pin_code: e.target.value })} placeholder="Enter delivery PIN" aria-describedby="checkout-pin-help" /></label>
-        <p id="checkout-pin-help" className="fine-print">{supportedPin ? 'This PIN code is serviceable.' : `Delivery is available only to PIN codes ${supportedPins.join(' and ')}.`}</p>
+        {!savedId && <label className="check-field"><input type="checkbox" checked={saveAddress} onChange={(e) => setSaveAddress(e.target.checked)} /> Save this address for next time</label>}
         <label className="field"><span>Coupon code <small>(optional)</small></span><input autoCapitalize="characters" maxLength="40" value={form.coupon_code} onChange={(e) => setForm({ ...form, coupon_code: e.target.value.toUpperCase() })} placeholder="Enter a coupon code" /></label>
         <label className="field"><span>Delivery instructions <small>(optional)</small></span><textarea rows="2" value={form.instructions} onChange={(e) => setForm({ ...form, instructions: e.target.value })} /></label>
         <h2 className="payment-heading">Payment</h2>

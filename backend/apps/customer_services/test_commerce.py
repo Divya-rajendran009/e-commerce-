@@ -201,6 +201,21 @@ class CommerceFlowTests(APITestCase):
         self.client.force_authenticate(self.other)
         self.assertEqual(self.client.get('/api/v1/products/?collection=buy-again').data['count'],0)
 
+    def test_shared_location_reaches_the_order_and_the_driver(self):
+        from .models import DeliveryAssignment, DeliveryPersonnel
+        pin={'delivery_latitude':'10.010497','delivery_longitude':'77.476822'}
+        self.assertEqual(self.client.post('/api/v1/orders/',{**self.payload,'delivery_latitude':'10.01'},format='json').status_code,400)
+        self.assertEqual(self.client.post('/api/v1/orders/',{**self.payload,'delivery_latitude':'95','delivery_longitude':'77'},format='json').status_code,400)
+        response=self.client.post('/api/v1/orders/',{**self.payload,**pin},format='json')
+        self.assertEqual(response.status_code,201,response.data)
+        self.assertEqual((response.data['delivery_latitude'],response.data['delivery_longitude']),('10.010497','77.476822'))
+        driver=User.objects.create_user(phone='9000000805',password='password',role='delivery_partner',is_staff=True,admin_modules=['delivery'])
+        person=DeliveryPersonnel.objects.create(name='Driver',phone=driver.phone,user=driver)
+        DeliveryAssignment.objects.update_or_create(order_id=response.data['id'],defaults={'personnel':person})
+        self.client.force_authenticate(driver)
+        row=self.client.get('/api/v1/admin/delivery-assignments/').data['results'][0]
+        self.assertEqual((row['customer_latitude'],row['customer_longitude']),('10.010497','77.476822'))
+
     def test_driver_access_is_limited_to_assigned_deliveries(self):
         from .models import DeliveryPersonnel, DeliveryAssignment
         driver=User.objects.create_user(email='driver@example.test',phone='9000000804',password='password',role='delivery_partner',is_staff=True,admin_modules=['delivery'])

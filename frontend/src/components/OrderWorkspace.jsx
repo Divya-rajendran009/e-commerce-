@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, RefreshCw, Phone, CheckCircle2, Package, RotateCcw } from 'lucide-react'
+import { ArrowLeft, MapPin, RefreshCw, Phone, CheckCircle2, Package, RotateCcw } from 'lucide-react'
 import api, { errorMessage } from '../services/api'
 import { useAuth } from '../context/AuthContext'
 import { canAccessAdminModule } from '../utils/adminAccess'
+import { hasLocation, mapLink } from '../utils/location'
 import {
   orderLabels,
   orderStages,
@@ -305,6 +306,7 @@ export default function OrderWorkspace({ admin = false }) {
                 <br />
                 PIN {order.delivery_pin_code}
               </p>
+              {hasLocation({ latitude: order.delivery_latitude, longitude: order.delivery_longitude }) && <a className="text-link" href={mapLink({ latitude: order.delivery_latitude, longitude: order.delivery_longitude })} target="_blank" rel="noreferrer"><MapPin size={15} /> Open location pin on map</a>}
               <a className="text-link" href={`tel:${order.phone}`}>
                 <Phone size={15} />
                 {order.phone}

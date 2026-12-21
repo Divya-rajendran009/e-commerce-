@@ -54,11 +54,16 @@ class UserSerializer(serializers.ModelSerializer):
         return value
 
 class RegistrationSerializer(serializers.Serializer):
-    full_name = serializers.CharField(max_length=150)
+    """Customer sign-up. Only a mobile number and a password are needed.
+
+    The store owner chose to have no password rules for customers: any length and
+    any characters. Staff passwords keep their rules (AdminStaffSerializer).
+    """
+    full_name = serializers.CharField(required=False, allow_blank=True, max_length=150)  # asked in onboarding
     email = serializers.EmailField(required=False, allow_blank=True, allow_null=True)
     phone = serializers.CharField(max_length=20)
-    password = serializers.CharField(write_only=True, min_length=8)
-    confirm_password = serializers.CharField(write_only=True)
+    password = serializers.CharField(write_only=True)
+    confirm_password = serializers.CharField(write_only=True, required=False)
     referral_code = serializers.CharField(required=False, allow_blank=True, max_length=8)
     reseller_code = serializers.CharField(required=False, allow_blank=True, max_length=14)
 
@@ -71,17 +76,17 @@ class RegistrationSerializer(serializers.Serializer):
         return normalized
 
     def validate_phone(self, value):
-        normalized = normalize_phone(value)
-        if len(normalized) < 7 or len(normalized) > 16 or normalized.count("+") > 1 or ("+" in normalized and not normalized.startswith("+")):
-            raise serializers.ValidationError("Enter a valid phone number.")
-        if User.objects.filter(phone=normalized).exists():
-            raise serializers.ValidationError("An account with this phone number already exists.")
-        return normalized
+        from .otp import normalize_indian_mobile, phone_variants
+        mobile = normalize_indian_mobile(value)
+        if not mobile:
+            raise serializers.ValidationError("Enter a valid 10-digit Indian mobile number.")
+        if User.objects.filter(phone__in=phone_variants(mobile)).exists():
+            raise serializers.ValidationError("This number already has an account. Please sign in.")
+        return mobile
 
     def validate(self, attrs):
-        if attrs["password"] != attrs["confirm_password"]:
+        if attrs.get("confirm_password", attrs["password"]) != attrs["password"]:
             raise serializers.ValidationError({"confirm_password": "Passwords do not match."})
-        password_validation.validate_password(attrs["password"])
         code = attrs.get("referral_code", "").strip().upper()
         if code:
             if not ReferralProgram.current().active:
@@ -106,11 +111,11 @@ class RegistrationSerializer(serializers.Serializer):
 
     @transaction.atomic
     def create(self, validated_data):
-        full_name = validated_data["full_name"].strip().split(maxsplit=1)
+        full_name = validated_data.get("full_name", "").strip().split(maxsplit=1)
         user = User.objects.create_user(
             email=validated_data.get("email"),
             password=validated_data["password"],
-            first_name=full_name[0],
+            first_name=full_name[0] if full_name else "",
             last_name=full_name[1] if len(full_name) > 1 else "",
             phone=validated_data["phone"],
         )

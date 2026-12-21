@@ -49,9 +49,11 @@ router.register("admin/refunds", AdminRefundViewSet, basename="admin-refund")
 router.register("admin/homepage-banners", AdminHomepageBannerViewSet, basename="admin-homepage-banner")
 
 from .activity import ActivityView
+from .address_lookup import AddressLookupView
 
 urlpatterns = [
     path("shopping-activity/", ActivityView.as_view()),
+    path("address-lookup/", AddressLookupView.as_view()),
     path("account/cart/", CartView.as_view()),
     path("", include(router.urls)),
     path("account/rewards/", CustomerRewardsView.as_view()),

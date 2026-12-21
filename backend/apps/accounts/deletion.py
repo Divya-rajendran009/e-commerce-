@@ -41,6 +41,7 @@ def delete_customer_account(user):
     with transaction.atomic():
         user = User.objects.select_for_update().get(pk=user.pk)
         user.saved_addresses.all().delete()
+        user.orders.update(delivery_latitude=None, delivery_longitude=None)
         user.wishlist_items.all().delete()
         user.customer_questions.all().delete()
         user.service_requests.all().delete()

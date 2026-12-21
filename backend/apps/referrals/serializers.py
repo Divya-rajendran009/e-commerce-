@@ -39,7 +39,7 @@ class ReferralProgramSerializer(serializers.ModelSerializer):
             "referral_rewards_enabled",
             "qualifying_order_statuses", "reward_on_first_qualifying_order_only",
             "reward_referrer", "reward_ancestors", "reward_referred_customer",
-            "wallet_spending_enabled", "wallet_expiry_days",
+            "wallet_spending_enabled", "wallet_expiry_days", "wallet_min_order_amount",
             "configuration_version", "level_rules", "updated_at",
         ]
         read_only_fields = ["configuration_version", "updated_at"]
@@ -177,7 +177,7 @@ class WalletLedgerSerializer(serializers.ModelSerializer):
         model = WalletLedger
         fields = [
             "id", "amount", "description", "transaction_type", "currency",
-            "order", "level", "status", "created_at",
+            "order", "level", "status", "expires_at", "created_at",
         ]
 
 
@@ -237,6 +237,9 @@ class ReferralDashboardSerializer(serializers.Serializer):
     pending_next_expiry = serializers.DateTimeField(allow_null=True)
     wallet_balance = serializers.DecimalField(max_digits=10, decimal_places=2)
     wallet_spending_enabled = serializers.BooleanField()
+    wallet_min_order_amount = serializers.DecimalField(max_digits=10, decimal_places=2)
+    wallet_expiry_days = serializers.IntegerField(allow_null=True)
+    wallet_next_expiry = serializers.DictField(allow_null=True)
     wallet_transactions = WalletLedgerSerializer(many=True)
     rewards = CustomerReferralRewardSerializer(many=True)
 

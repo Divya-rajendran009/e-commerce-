@@ -16,6 +16,7 @@ class PendingCommissionTests(APITestCase):
         self.program.qualification_period = "rolling_days"
         self.program.qualification_period_days = 30
         self.program.reward_referred_customer = False
+        self.program.wallet_expiry_days = None  # Wallet expiry is covered in test_wallet_rules.py.
         self.program.save()
         User = get_user_model()
         self.owner = User.objects.create_user(email="pending@example.test", phone="9876500050", password="test")

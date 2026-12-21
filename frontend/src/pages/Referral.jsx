@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext'
 import api, { errorMessage } from '../services/api'
 import { ErrorState, Loading } from '../components/Shared'
 import { copyText } from '../utils/clipboard'
+import { expiryDate } from '../utils/wallet'
 import CustomerNetwork from '../components/CustomerNetwork'
 
 export default function Referral() {
@@ -72,7 +73,7 @@ export default function Referral() {
     </div>
     <section className="referral-network-panel">
       <span className="eyebrow">YOUR QUALIFICATION</span>
-      <div className="notice"><p>Available wallet balance: <strong>{amount(dashboard.wallet_balance)}</strong></p>{dashboard.wallet_spending_enabled && Number(dashboard.wallet_balance) > 0 && <p>Tap <strong>Redeem</strong> at checkout to use it on your next order.</p>}<p>Pending commissions: <strong>{amount(dashboard.pending_commissions || 0)}</strong></p><p>Pending commissions unlock when you meet the purchase minimum before their deadline. Expired pending commissions contribute zero; previously earned wallet funds remain available.</p>{dashboard.pending_next_expiry && <p>Next pending expiry: {new Date(dashboard.pending_next_expiry).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} (India time).</p>}</div>
+      <div className="notice"><p>Available wallet balance: <strong>{amount(dashboard.wallet_balance)}</strong></p>{dashboard.wallet_spending_enabled && Number(dashboard.wallet_balance) > 0 && <p>Tap <strong>Redeem</strong> at checkout on orders of {amount(dashboard.wallet_min_order_amount)} or more.</p>}{dashboard.wallet_next_expiry && <p>{amount(dashboard.wallet_next_expiry.amount)} expires on {expiryDate(dashboard.wallet_next_expiry.expires_at)}.</p>}<p>Pending commissions: <strong>{amount(dashboard.pending_commissions || 0)}</strong></p><p>Pending commissions unlock when you meet the purchase minimum before their deadline. Expired pending commissions contribute zero.{dashboard.wallet_expiry_days ? ` Money in your wallet expires ${dashboard.wallet_expiry_days} days after it is added.` : ''}</p>{dashboard.pending_next_expiry && <p>Next pending expiry: {new Date(dashboard.pending_next_expiry).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} (India time).</p>}</div>
       <h2>{dashboard.is_qualified ? 'You are eligible for referral commissions' : 'Build qualification with your own orders'}</h2>
       <p>Qualification period: {dashboard.qualification_period === 'calendar_month' ? 'Calendar month' : 'Rolling period'} · {new Date(dashboard.qualification_period_start).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })} – {new Date(new Date(dashboard.qualification_period_end).getTime() - (dashboard.qualification_period === 'calendar_month' ? 1 : 0)).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })} (India time).</p>
       <p>Required minimum: <strong>{amount(dashboard.qualification_threshold)}</strong> · Qualifying purchases: <strong>{amount(dashboard.qualifying_self_purchase_total)}</strong> · Remaining: <strong>{amount(dashboard.qualification_remaining)}</strong> · Status: <strong>{dashboard.is_qualified ? 'Eligible' : 'Not yet eligible'}</strong></p>

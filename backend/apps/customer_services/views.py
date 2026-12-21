@@ -811,9 +811,10 @@ class CustomerRewardsView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        from apps.referrals.models import ReferralReward, WalletLedger
+        from apps.referrals.models import ReferralReward
+        from apps.referrals.wallet import balance
         from apps.referrals.serializers import ReferralRewardSerializer
-        wallet = WalletLedger.objects.filter(customer=request.user).aggregate(balance=Sum("amount"))["balance"] or Decimal("0")
+        wallet = balance(request.user)
         rewards = ReferralReward.objects.filter(recipient=request.user)
         return Response({"wallet_balance": wallet, "referral_rewards": ReferralRewardSerializer(rewards, many=True).data, "coupons": []})
 

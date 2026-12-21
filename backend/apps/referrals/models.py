@@ -1,7 +1,9 @@
+from datetime import timedelta
 from decimal import Decimal
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 
 def default_qualifying_order_statuses():
@@ -40,7 +42,10 @@ class ReferralProgram(models.Model):
     reverse_on_full_refund = models.BooleanField(default=True)
     reverse_on_cancellation = models.BooleanField(default=True)
     wallet_spending_enabled = models.BooleanField(default=False)
-    wallet_expiry_days = models.PositiveIntegerField(null=True, blank=True)
+    # Days until a wallet credit expires, applied when the credit is added. Empty means credits never expire.
+    wallet_expiry_days = models.PositiveIntegerField(null=True, blank=True, default=30, validators=[MinValueValidator(1), MaxValueValidator(3650)])
+    # Smallest order total (after discounts, including delivery) that wallet money can be used on.
+    wallet_min_order_amount = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("1000.00"), db_default=Decimal("1000.00"), validators=[MinValueValidator(0)])
     configuration_version = models.PositiveIntegerField(default=1)
     category_scope = models.CharField(max_length=12, choices=CategoryScope.choices, default=CategoryScope.ALL)
     category_overrides_enabled = models.BooleanField(default=True)
@@ -159,6 +164,7 @@ class WalletLedger(models.Model):
         CREDIT = "credit", "Credit"
         REVERSAL = "reversal", "Reversal"
         ADJUSTMENT = "adjustment", "Manual adjustment"
+        EXPIRY = "expiry", "Expired"
 
     class Status(models.TextChoices):
         CREDITED = "credited", "Credited"
@@ -177,6 +183,8 @@ class WalletLedger(models.Model):
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.CREDITED)
     idempotency_key = models.CharField(max_length=100, unique=True, null=True, blank=True)
     reversal_of = models.OneToOneField("self", related_name="reversal", null=True, blank=True, on_delete=models.PROTECT)
+    # Set on money added to the wallet. Unspent money is removed by an "expiry" entry; see wallet.py.
+    expires_at = models.DateTimeField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -190,7 +198,16 @@ class WalletLedger(models.Model):
                     | models.Q(transaction_type="adjustment")
                     | models.Q(transaction_type="redemption", amount__lt=0)
                     | models.Q(transaction_type="restore", amount__gt=0)
+                    | models.Q(transaction_type="expiry", amount__lt=0)
                 ),
                 name="wallet_ledger_signed_transaction",
             ),
         ]
+
+    def save(self, *args, **kwargs):
+        # Every way of adding money (rewards, refunds, manual credits) gets the current expiry period.
+        if self._state.adding and self.amount > 0 and self.expires_at is None:
+            days = ReferralProgram.objects.filter(pk=1).values_list("wallet_expiry_days", flat=True).first()
+            if days:
+                self.expires_at = timezone.now() + timedelta(days=days)
+        super().save(*args, **kwargs)
